@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
-import { LogOut } from 'lucide-react';
+import { BadgeCheck, Clock, LogOut, Receipt } from 'lucide-react';
+import KpiCard from './KpiCard';
 import type { Bill, StaffRole } from '../types';
 import { fetchBills } from '../services/billService';
 import BillCard from './BillCard';
@@ -60,7 +61,14 @@ export default function BillsScreen({ role, currency, refreshSignal, showShift =
       <div className="rpt-header">
         <div>
           <h1 className="admin-top-title" style={{ margin: 0 }}>{t.bills.title}</h1>
-          <p className="rpt-subtitle">{fullName || t.bills.subtitle}</p>
+          {fullName ? (
+            <p className="rpt-subtitle role-line">
+              <span>{fullName}</span>
+              {role && <span className="role-tag">{t.roles[role]}</span>}
+            </p>
+          ) : (
+            <p className="rpt-subtitle">{t.bills.subtitle}</p>
+          )}
         </div>
         {onLogout && (
           <button type="button" className="admin-sec-pill-btn" onClick={onLogout}>
@@ -77,21 +85,28 @@ export default function BillsScreen({ role, currency, refreshSignal, showShift =
 
       {bills && (
         <div className="rpt-kpis" role="region" aria-label={t.bills.summary}>
-          <div className={`rpt-kpi ${toConfirm.length > 0 ? 'rpt-kpi-warn' : ''}`}>
-            <span className="rpt-kpi-label">{t.bills.summaryToConfirm}</span>
-            <strong className="rpt-kpi-value">{money(sum(toConfirm, (b) => b.amount_paid))}</strong>
-            <span className="rpt-kpi-hint">{t.bills.billCount(toConfirm.length)}</span>
-          </div>
-          <div className="rpt-kpi">
-            <span className="rpt-kpi-label">{t.bills.summaryOpen}</span>
-            <strong className="rpt-kpi-value">{open.length}</strong>
-            <span className="rpt-kpi-hint">{t.bills.owedCount(open.length, money(sum(open, (b) => b.amount_owed)))}</span>
-          </div>
-          <div className="rpt-kpi">
-            <span className="rpt-kpi-label">{t.bills.summaryConfirmed}</span>
-            <strong className="rpt-kpi-value">{money(sum(done.filter((b) => b.status === 'confirmed'), (b) => b.amount_paid))}</strong>
-            <span className="rpt-kpi-hint">{t.bills.billCount(done.filter((b) => b.status === 'confirmed').length)}</span>
-          </div>
+          <KpiCard
+            label={t.bills.summaryToConfirm}
+            value={money(sum(toConfirm, (b) => b.amount_paid))}
+            hint={t.bills.billCount(toConfirm.length)}
+            tone={toConfirm.length > 0 ? 'warn' : undefined}
+            icon={<Clock size={22} />}
+            accent="warning"
+          />
+          <KpiCard
+            label={t.bills.summaryOpen}
+            value={open.length}
+            hint={t.bills.owedCount(open.length, money(sum(open, (b) => b.amount_owed)))}
+            icon={<Receipt size={22} />}
+            accent="info"
+          />
+          <KpiCard
+            label={t.bills.summaryConfirmed}
+            value={money(sum(done.filter((b) => b.status === 'confirmed'), (b) => b.amount_paid))}
+            hint={t.bills.billCount(done.filter((b) => b.status === 'confirmed').length)}
+            icon={<BadgeCheck size={22} />}
+            accent="success"
+          />
         </div>
       )}
 

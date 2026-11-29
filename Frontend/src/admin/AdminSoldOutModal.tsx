@@ -179,7 +179,7 @@ export default function AdminSoldOutModal({
                         borderRadius: '50%',
                         overflow: 'hidden',
                         flexShrink: 0,
-                        backgroundColor: '#f1f5f9',
+                        backgroundColor: '#F4F6F8',
                       }}
                     >
                       <img

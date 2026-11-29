@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { BellRing, ChefHat, CheckCircle2, Play, Volume2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { BellRing, ChefHat, CheckCircle2, Flame, Play, Timer, Volume2, X } from 'lucide-react';
+import KpiCard, { type KpiAccent } from './KpiCard';
 import type { CartItem, OrderStatus, StaffRole } from '../types';
 import { useNow } from '../hooks/useNow';
 import { formatDuration, formatWaited, timerState, type TimerColor } from '../utils/kitchenTimer';
@@ -94,8 +95,8 @@ export default function ProKitchenBoard({
     <section className="admin-kitchen-page-view" aria-label={t.kitchen.title}>
       <div className="rpt-header">
         <div>
-          <h1 className="admin-top-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <ChefHat size={26} /> {t.kitchen.title}
+          <h1 className="admin-top-title" style={{ margin: 0 }}>
+            {t.kitchen.title}
           </h1>
           <p className="rpt-subtitle">{t.kitchen.subtitle}</p>
         </div>
@@ -114,10 +115,10 @@ export default function ProKitchenBoard({
       ) : (
         <>
           <div className="rpt-kpis" role="region" aria-label={t.kitchen.summary}>
-            <KitchenCount label={t.kitchen.countNew} value={counts.fresh} />
-            <KitchenCount label={t.kitchen.countCooking} value={counts.cooking} tone={counts.cooking > 0 ? 'warn' : undefined} />
-            <KitchenCount label={t.kitchen.countLate} value={counts.late} tone={counts.late > 0 ? 'bad' : undefined} />
-            <KitchenCount label={t.kitchen.countReady} value={counts.ready} tone={counts.ready > 0 ? 'good' : undefined} />
+            <KitchenCount label={t.kitchen.countNew} value={counts.fresh} icon={<BellRing size={22} />} accent="info" />
+            <KitchenCount label={t.kitchen.countCooking} value={counts.cooking} tone={counts.cooking > 0 ? 'warn' : undefined} icon={<Flame size={22} />} accent="warning" />
+            <KitchenCount label={t.kitchen.countLate} value={counts.late} tone={counts.late > 0 ? 'bad' : undefined} icon={<Timer size={22} />} accent="error" />
+            <KitchenCount label={t.kitchen.countReady} value={counts.ready} tone={counts.ready > 0 ? 'good' : undefined} icon={<CheckCircle2 size={22} />} accent="success" />
           </div>
 
           {tables.length === 0 ? (
@@ -155,13 +156,20 @@ export default function ProKitchenBoard({
   );
 }
 
-function KitchenCount({ label, value, tone }: { label: string; value: number; tone?: 'warn' | 'bad' | 'good' }) {
-  return (
-    <div className={`rpt-kpi ${tone ? `rpt-kpi-${tone}` : ''}`}>
-      <span className="rpt-kpi-label">{label}</span>
-      <strong className="rpt-kpi-value">{value}</strong>
-    </div>
-  );
+function KitchenCount({
+  label,
+  value,
+  tone,
+  icon,
+  accent,
+}: {
+  label: string;
+  value: number;
+  tone?: 'warn' | 'bad' | 'good';
+  icon: ReactNode;
+  accent: KpiAccent;
+}) {
+  return <KpiCard label={label} value={value} tone={tone} icon={icon} accent={value === 0 ? 'grey' : accent} />;
 }
 
 function Ticket({
@@ -179,18 +187,28 @@ function Ticket({
 }) {
   const timer = ticket.status === 'preparing' && ticket.startedAt ? timerState(ticket.startedAt, ticket.targetMinutes, now) : null;
   const isReady = ticket.status === 'ready';
-  const borderColor = timer ? TIMER_COLORS[timer.color] : isReady ? '#16a34a' : '#e2e8f0';
+  const state = isReady ? 'ready' : timer?.color === 'red' ? 'late' : ticket.status === 'preparing' ? 'cooking' : 'new';
+  const stateLabel = { new: t.kitchen.countNew, cooking: t.kitchen.countCooking, late: t.kitchen.countLate, ready: t.kitchen.stateReady }[state];
+  // The edge and a faint wash follow the timer: green on time, yellow close, red late
+  const edge = timer ? TIMER_COLORS[timer.color] : isReady ? '#16a34a' : null;
 
   return (
     <article
       data-testid={`ticket-${ticket.orderId}`}
       data-timer={timer?.color}
       data-ready={isReady || undefined}
-      className="kt-ticket"
+      className={`kt-ticket kt-ticket-${state}`}
       // Food already cooked waits for the waiter: dimmed and last, so the chef's eye goes to what still needs cooking
-      style={{ borderColor, background: isReady ? '#f8fafc' : '#fff', opacity: isReady ? 0.65 : 1 }}
+      style={{
+        borderColor: edge ? `color-mix(in srgb, ${edge} 55%, transparent)` : undefined,
+        background: edge && !isReady ? `color-mix(in srgb, ${edge} 5%, #fff)` : undefined,
+        opacity: isReady ? 0.65 : 1,
+      }}
     >
-      {ticket.remakeOf && <span className="kt-remake">{t.kitchen.remake}</span>}
+      <div className="kt-ticket-top">
+        <span className={`kt-state kt-state-${state}`}>{stateLabel}</span>
+        {ticket.remakeOf && <span className="kt-remake">{t.kitchen.remake}</span>}
+      </div>
       <ul className="kt-dishes">
         {ticket.items.map((row, i) => (
           <li key={`${row.item.id}-${i}`}>
@@ -229,7 +247,7 @@ function Ticket({
             </>
           )}
           {ticket.status === 'preparing' && (
-            <button type="button" className="admin-save-pill-btn" onClick={() => onStatus('ready')}>
+            <button type="button" className="admin-save-pill-btn kt-btn-ready" onClick={() => onStatus('ready')}>
               <BellRing size={16} /> {t.kitchen.ready}
             </button>
           )}

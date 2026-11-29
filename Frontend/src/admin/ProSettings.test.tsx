@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { optionLabels, pickOption } from './selectTestUtils';
 import type { Category, MenuItem, RestaurantMeta, StaffMember } from '../types';
 
 // --- Services used by the manager's Pro settings ---
@@ -58,16 +59,15 @@ describe('Tables: assigning a waiter (Pro)', () => {
     assignTableWaiter.mockResolvedValueOnce({ id: 'tb5', tenant_id: 't', table_number: '5', is_active: true, assigned_waiter_id: 'w1', assigned_waiter_name: 'Abebe' });
     render(<AdminTablesModal isOpen onClose={vi.fn()} restaurantSlug="demo-pro" plan="pro" />);
 
-    const select = (await screen.findByLabelText('Waiter')) as HTMLSelectElement;
-    await waitFor(() => expect(select.options.length).toBe(2));
-    expect(Array.from(select.options).map((o) => o.textContent)).toEqual(['No waiter (alerts go to managers)', 'Abebe']);
+    const select = await screen.findByLabelText('Waiter');
+    await waitFor(() => expect(optionLabels(select)).toEqual(['No waiter (alerts go to managers)', 'Abebe']));
 
-    fireEvent.change(select, { target: { value: 'w1' } });
+    pickOption(select, 'Abebe');
     await waitFor(() => expect(assignTableWaiter).toHaveBeenCalledWith('tb5', 'w1'));
-    await waitFor(() => expect(select.value).toBe('w1'));
+    await waitFor(() => expect(select.getAttribute('data-value')).toBe('w1'));
 
     assignTableWaiter.mockResolvedValueOnce({ id: 'tb5', tenant_id: 't', table_number: '5', is_active: true, assigned_waiter_id: null });
-    fireEvent.change(select, { target: { value: '' } });
+    pickOption(select, 'No waiter (alerts go to managers)');
     await waitFor(() => expect(assignTableWaiter).toHaveBeenCalledWith('tb5', null));
   });
 
@@ -85,9 +85,9 @@ describe('Tables: assigning a waiter (Pro)', () => {
     assignTableWaiter.mockRejectedValueOnce(new Error('choose an active waiter of this restaurant'));
     render(<AdminTablesModal isOpen onClose={vi.fn()} restaurantSlug="demo-pro" plan="pro" />);
 
-    const select = (await screen.findByLabelText('Waiter')) as HTMLSelectElement;
-    await waitFor(() => expect(select.options.length).toBe(2));
-    fireEvent.change(select, { target: { value: 'w1' } });
+    const select = await screen.findByLabelText('Waiter');
+    await waitFor(() => expect(optionLabels(select)).toHaveLength(2));
+    pickOption(select, 'Abebe');
 
     expect((await screen.findByRole('alert')).textContent).toBe('choose an active waiter of this restaurant');
   });
@@ -104,9 +104,9 @@ describe('Tables: assigning a waiter (Pro)', () => {
     // A table already named "Table 6" is not shown as "Table Table 6"
     expect(screen.getByText('Table 6').closest('button')?.textContent).toBe('Table 6 · no waiter');
 
-    const select = (await screen.findByLabelText(/^Waiter/)) as HTMLSelectElement;
-    await waitFor(() => expect(select.value).toBe('w1'));
-    fireEvent.change(select, { target: { value: '' } });
+    const select = await screen.findByLabelText(/^Waiter/);
+    await waitFor(() => expect(select.getAttribute('data-value')).toBe('w1'));
+    pickOption(select, 'No waiter (alerts go to managers)');
 
     // "Saving…" shows while the change is sent, then "Saved"
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Saved'));
@@ -119,9 +119,9 @@ describe('Tables: assigning a waiter (Pro)', () => {
     ]);
     render(<AdminTablesModal isOpen onClose={vi.fn()} restaurantSlug="demo-pro" plan="pro" />);
 
-    const select = (await screen.findByLabelText(/^Waiter/)) as HTMLSelectElement;
-    await waitFor(() => expect(select.value).toBe('w2'));
-    expect(select.selectedOptions[0].textContent).toBe('Gone (turned off)');
+    const select = await screen.findByLabelText(/^Waiter/);
+    await waitFor(() => expect(select.getAttribute('data-value')).toBe('w2'));
+    expect(select.textContent).toBe('Gone (turned off)');
   });
 
   it('draws the QR code in the app and offers it as a download', async () => {

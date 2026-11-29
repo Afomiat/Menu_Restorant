@@ -20,6 +20,8 @@ import FinanceStaffTable from './FinanceStaffTable';
 
 interface FinanceDashboardProps {
   currency?: string;
+  /** Inside the Finance page: its tabs carry the title, so only the controls show here */
+  embedded?: boolean;
 }
 
 type MethodTotal = { method: PaymentMethod; payments: number; amount: number };
@@ -37,7 +39,7 @@ function valueOrNull<T>(result: PromiseSettledResult<T>): T | null {
   return result.status === 'fulfilled' ? result.value : null;
 }
 
-export default function FinanceDashboard({ currency = 'ETB' }: FinanceDashboardProps) {
+export default function FinanceDashboard({ currency = 'ETB', embedded = false }: FinanceDashboardProps) {
   const today = todayInEthiopia();
   const firstOfMonth = `${today.slice(0, 7)}-01`;
 
@@ -111,11 +113,13 @@ export default function FinanceDashboard({ currency = 'ETB' }: FinanceDashboardP
 
   return (
     <section className="admin-kitchen-page-view" aria-label="Finance Dashboard">
-      <div className="rpt-header">
-        <div>
-          <h1 className="admin-top-title" style={{ margin: 0 }}>Finance Dashboard</h1>
-          <p className="rpt-subtitle">Revenue, payment channels and staff performance</p>
-        </div>
+      <div className={`rpt-header ${embedded ? 'rpt-header-embedded' : ''}`}>
+        {!embedded && (
+          <div>
+            <h1 className="admin-top-title" style={{ margin: 0 }}>Finance Dashboard</h1>
+            <p className="rpt-subtitle">Revenue, payment channels and staff performance</p>
+          </div>
+        )}
         <div className="fin-controls">
           <FinanceDateRangePicker range={range} onChange={setRange} />
           <BusyButton className="admin-sec-pill-btn fin-export" busy={downloading} icon={<Download size={16} />} onClick={handleExportCSV}>

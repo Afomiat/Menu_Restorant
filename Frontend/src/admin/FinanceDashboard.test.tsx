@@ -79,8 +79,9 @@ describe('FinanceDashboard', () => {
     // KPI Cards
     expect(screen.getByText('Total Revenue')).toBeTruthy();
     expect(screen.getByText('48,500 ETB')).toBeTruthy();
-    expect(screen.getByText('Total Collected')).toBeTruthy();
-    expect(screen.getByText('44,200 ETB')).toBeTruthy();
+    // The chart's legend repeats this total, so read it from its own card
+    const collectedCard = screen.getByText('Total Collected').closest('.rpt-kpi') as HTMLElement;
+    expect(collectedCard.textContent).toContain('44,200 ETB');
     expect(screen.getByText('Pending Confirmation')).toBeTruthy();
     expect(screen.getByText('4,200 ETB')).toBeTruthy();
     expect(screen.getByText('Total Losses')).toBeTruthy();

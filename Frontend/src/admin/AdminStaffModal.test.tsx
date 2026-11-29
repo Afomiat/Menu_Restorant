@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { pickOption } from './selectTestUtils';
 import type { StaffMember } from '../types';
 
 const fetchStaff = vi.fn();
@@ -53,7 +54,7 @@ describe('AdminStaffModal', () => {
     const row = await screen.findByTestId('staff-row-02');
     expect(within(row).getByText('Abebe Kebede')).toBeTruthy();
     expect(within(row).getByText('+251911000002')).toBeTruthy();
-    expect((within(row).getByLabelText('Role: Abebe Kebede') as HTMLSelectElement).value).toBe('waiter');
+    expect(within(row).getByLabelText('Role: Abebe Kebede').getAttribute('data-value')).toBe('waiter');
   });
 
   it('does not let the manager change their own role or turn themselves off', async () => {
@@ -61,7 +62,7 @@ describe('AdminStaffModal', () => {
 
     const own = await screen.findByTestId('staff-row-01');
     expect(within(own).getByText('(You)')).toBeTruthy();
-    expect((within(own).getByLabelText('Role: Hana Alemu') as HTMLSelectElement).disabled).toBe(true);
+    expect((within(own).getByLabelText('Role: Hana Alemu') as HTMLButtonElement).disabled).toBe(true);
     expect((within(own).getByText('Turn off') as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -75,7 +76,7 @@ describe('AdminStaffModal', () => {
     fireEvent.change(within(form).getByLabelText('Full name'), { target: { value: 'Tigist Worku' } });
     fireEvent.change(within(form).getByLabelText('Phone number'), { target: { value: '0911 000 004' } });
     fireEvent.change(within(form).getByLabelText('Password'), { target: { value: 'pass123' } });
-    fireEvent.change(within(form).getByLabelText('Role'), { target: { value: 'chef' } });
+    pickOption(within(form).getByLabelText('Role'), 'Chef');
     fireEvent.submit(form);
 
     expect(await screen.findByTestId('staff-row-04')).toBeTruthy();
@@ -110,7 +111,7 @@ describe('AdminStaffModal', () => {
     renderModal();
     const row = await screen.findByTestId('staff-row-02');
 
-    fireEvent.change(within(row).getByLabelText('Role: Abebe Kebede'), { target: { value: 'cashier' } });
+    pickOption(within(row).getByLabelText('Role: Abebe Kebede'), 'Cashier');
     await waitFor(() => expect(updateStaff).toHaveBeenCalledWith('02', { role: 'cashier' }));
 
     fireEvent.click(within(row).getByText('Turn off'));

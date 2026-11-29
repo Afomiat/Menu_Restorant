@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { X, Users, UserPlus, KeyRound, Pencil } from 'lucide-react';
+import { X, Users, UserPlus, KeyRound, Pencil, Power } from 'lucide-react';
 import type { PlanTier, StaffMember, StaffRole } from '../types';
 import { createStaff, fetchStaff, updateStaff, type StaffChanges } from '../services/staffService';
 import { hasPlan } from '../utils/plan';
@@ -7,6 +7,9 @@ import { BusyButton, SkeletonBlocks } from './Loading';
 import AdminPageShell from './AdminPageShell';
 import { STAFF_ROLES, roleLabel } from '../utils/roles';
 import { t } from '../i18n/en';
+import Select from './Select';
+
+const ROLE_OPTIONS = STAFF_ROLES.map((role) => ({ value: role, label: roleLabel(role) }));
 
 interface AdminStaffModalProps {
   isOpen: boolean;
@@ -23,6 +26,8 @@ const emptyForm = { full_name: '', phone: '', email: '', password: '', role: 'wa
 
 export default function AdminStaffModal({ isOpen, onClose, plan, currentUserId, onToast, asPage = false }: AdminStaffModalProps) {
   const [staff, setStaff] = useState<StaffMember[]>([]);
+  // Which accounts the list shows: everyone, only those who can sign in, or only those turned off
+  const [show, setShow] = useState<'all' | 'active' | 'off'>('all');
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
@@ -173,10 +178,12 @@ export default function AdminStaffModal({ isOpen, onClose, plan, currentUserId, 
       </div>
     );
 
+  const visible = asPage ? staff.filter((m) => show === 'all' || (show === 'active') === m.is_active) : staff;
+
   return frame(
         <div className={asPage ? 'stf' : 'admin-modal-body'} style={asPage ? undefined : { maxHeight: '72vh', overflowY: 'auto' }}>
           {!isPro ? (
-            <p className={asPage ? 'rpt-panel' : undefined} style={{ margin: 0, fontSize: '15px', color: '#475569', lineHeight: 1.5 }}>{t.staff.proOnly}</p>
+            <p className={asPage ? 'rpt-panel' : undefined} style={{ margin: 0, fontSize: '15px', color: '#454F5B', lineHeight: 1.5 }}>{t.staff.proOnly}</p>
           ) : (
             <>
               {listError && (
@@ -185,18 +192,56 @@ export default function AdminStaffModal({ isOpen, onClose, plan, currentUserId, 
                 </p>
               )}
 
-              {!loading && staff.length > 0 && <p className="stf-summary">{teamSummary(staff)}</p>}
 
               <div className={asPage ? 'stf-layout' : undefined}>
               <section className={asPage ? 'rpt-panel' : undefined} aria-label={t.staff.team}>
-              {asPage && <h2 className="rpt-panel-title">{t.staff.team}</h2>}
+              {asPage && (
+                <div className="stf-head">
+                  <div>
+                    <h2 className="rpt-panel-title">{t.staff.team}</h2>
+                    {!loading && staff.length > 0 && <p className="stf-summary">{teamSummary(staff)}</p>}
+                  </div>
+                  {!loading && staff.length > 0 && (
+                    <div className="menu-tabs stf-tabs" role="group" aria-label="Show">
+                      {(
+                        [
+                          { id: 'all', label: 'All', count: staff.length, tone: 'grey' },
+                          { id: 'active', label: t.staff.active, count: staff.filter((m) => m.is_active).length, tone: 'success' },
+                          { id: 'off', label: t.staff.inactive, count: staff.filter((m) => !m.is_active).length, tone: 'error' },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          className={`menu-tab ${show === tab.id ? 'menu-tab-on' : ''}`}
+                          aria-pressed={show === tab.id}
+                          onClick={() => setShow(tab.id)}
+                        >
+                          {tab.label}
+                          <span className={`menu-tab-count menu-tab-count-${tab.tone}`}>{tab.count}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+              {!asPage && !loading && staff.length > 0 && <p className="stf-summary">{teamSummary(staff)}</p>}
               {loading ? (
                 <SkeletonBlocks sections={[{ kind: 'rows', count: 5 }]} label={t.staff.loading} />
               ) : staff.length === 0 ? (
                 <p className="rpt-empty">{t.staff.empty}</p>
               ) : (
                 <ul className="stf-list">
-                  {staff.map((member) => {
+                  {asPage && (
+                    <li className="stf-cols" aria-hidden="true">
+                      <span>{t.staff.name}</span>
+                      <span>{t.staff.role}</span>
+                      <span>{t.staff.status}</span>
+                      <span />
+                    </li>
+                  )}
+                  {visible.length === 0 && <li className="rpt-empty stf-none">{t.staff.noneHere}</li>}
+                  {visible.map((member) => {
                     const isSelf = member.id === currentUserId;
                     const busy = busyId === member.id;
                     return (
@@ -210,34 +255,31 @@ export default function AdminStaffModal({ isOpen, onClose, plan, currentUserId, 
                               {member.full_name || member.email}
                               {isSelf && <span className="stf-you">({t.staff.you})</span>}
                             </div>
-                            <div className="stf-contact">{[member.phone, member.email].filter(Boolean).join(' · ')}</div>
-                            <span className={`bill-status ${member.is_active ? 'bill-status-confirmed' : ''}`}>
-                              {member.is_active ? t.staff.active : t.staff.inactive}
-                            </span>
+                            {/* The phone is what staff sign in with; an email shows only when there is no phone */}
+                            <div className="stf-contact">{member.phone || member.email}</div>
                           </div>
                         </div>
 
-                        <div className="stf-actions">
-                          <select
-                            aria-label={`${t.staff.role}: ${member.full_name}`}
-                            className="admin-input-control"
-                            style={{ width: 'auto' }}
-                            value={member.role}
-                            disabled={isSelf || busy}
-                            onChange={(e) => {
-                              setBusyKind('role');
-                              handleChange(member, { role: e.target.value as StaffRole }, t.staff.saved);
-                            }}
-                          >
-                            {STAFF_ROLES.map((role) => (
-                              <option key={role} value={role}>
-                                {roleLabel(role)}
-                              </option>
-                            ))}
-                          </select>
+                        <Select
+                          aria-label={`${t.staff.role}: ${member.full_name}`}
+                          className="stf-role"
+                          value={member.role}
+                          disabled={isSelf || busy}
+                          options={ROLE_OPTIONS}
+                          onChange={(role) => {
+                            setBusyKind('role');
+                            handleChange(member, { role }, t.staff.saved);
+                          }}
+                        />
 
+                        <span className={`stf-status bill-status ${member.is_active ? 'bill-status-confirmed' : ''}`}>
+                          {member.is_active ? t.staff.active : t.staff.inactive}
+                        </span>
+
+                        <div className="stf-actions">
                           <BusyButton
-                            className="admin-sec-pill-btn"
+                            className="stf-act"
+                            icon={<Power size={15} />}
                             busy={busy && busyKind === 'active'}
                             disabled={isSelf || busy}
                             onClick={() => {
@@ -250,7 +292,7 @@ export default function AdminStaffModal({ isOpen, onClose, plan, currentUserId, 
 
                           <button
                             type="button"
-                            className="admin-sec-pill-btn"
+                            className="stf-act"
                             disabled={busy}
                             onClick={() => openEdit(member)}
                             aria-expanded={editFor === member.id}
@@ -260,7 +302,7 @@ export default function AdminStaffModal({ isOpen, onClose, plan, currentUserId, 
 
                           <button
                             type="button"
-                            className="admin-sec-pill-btn"
+                            className="stf-act"
                             disabled={busy}
                             onClick={() => {
                               setPasswordFor(passwordFor === member.id ? null : member.id);
@@ -273,7 +315,7 @@ export default function AdminStaffModal({ isOpen, onClose, plan, currentUserId, 
                         </div>
 
                         {passwordFor === member.id && (
-                          <div style={{ flexBasis: '100%', display: 'flex', gap: '8px' }}>
+                          <div className="stf-more">
                             <input
                               type="text"
                               className="admin-input-control"
@@ -297,7 +339,7 @@ export default function AdminStaffModal({ isOpen, onClose, plan, currentUserId, 
                         )}
 
                         {editFor === member.id && (
-                          <div style={{ flexBasis: '100%', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                          <div className="stf-more">
                             <input
                               type="text"
                               className="admin-input-control"
@@ -341,7 +383,7 @@ export default function AdminStaffModal({ isOpen, onClose, plan, currentUserId, 
 
               </section>
 
-              <form onSubmit={handleAdd} aria-label={t.staff.addTitle} className={asPage ? 'rpt-panel stf-add' : undefined} style={asPage ? undefined : { borderTop: '1px solid #e2e8f0', paddingTop: '16px' }}>
+              <form onSubmit={handleAdd} aria-label={t.staff.addTitle} className={asPage ? 'rpt-panel stf-add' : undefined} style={asPage ? undefined : { borderTop: '1px solid #E9ECEE', paddingTop: '16px' }}>
                 <h2 className="rpt-panel-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <UserPlus size={18} /> {t.staff.addTitle}
                 </h2>
@@ -387,20 +429,10 @@ export default function AdminStaffModal({ isOpen, onClose, plan, currentUserId, 
                   </label>
                   <label className="admin-input-label">
                     {t.staff.role}
-                    <select
-                      className="admin-input-control"
-                      value={form.role}
-                      onChange={(e) => setForm({ ...form, role: e.target.value as StaffRole })}
-                    >
-                      {STAFF_ROLES.map((role) => (
-                        <option key={role} value={role}>
-                          {roleLabel(role)}
-                        </option>
-                      ))}
-                    </select>
+                    <Select value={form.role} options={ROLE_OPTIONS} onChange={(role) => setForm({ ...form, role })} />
                   </label>
                 </div>
-                <p style={{ fontSize: '13px', color: '#64748b', margin: '10px 0' }}>{t.staff.passwordHint}</p>
+                <p style={{ fontSize: '13px', color: '#637381', margin: '10px 0' }}>{t.staff.passwordHint}</p>
                 {formError && (
                   <p role="alert" style={{ color: '#dc2626', fontSize: '14px', margin: '0 0 8px' }}>
                     {formError}

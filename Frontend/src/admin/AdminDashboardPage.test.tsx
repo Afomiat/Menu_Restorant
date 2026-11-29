@@ -222,6 +222,18 @@ describe('AdminDashboardPage screens by role', () => {
     expect(screen.getByText('Signed in as Cashier')).toBeTruthy();
   });
 
+  it('gives waiters and cashiers no sidebar, only their own Sign out', () => {
+    for (const role of ['waiter', 'cashier'] as const) {
+      signedInAs(role, 'Liya');
+      renderDashboard();
+      // Their sidebar would hold nothing but Sign out, so it is left out (and so is its menu button on phones)
+      expect(document.querySelector('.admin-sidebar')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Open navigation menu' })).toBeNull();
+      expect(screen.getAllByRole('button', { name: /sign out/i }).length).toBeGreaterThan(0);
+      cleanup();
+    }
+  });
+
   it('lets a manager open the Staff screen', async () => {
     signedInAs('manager');
     renderDashboard();
@@ -235,7 +247,7 @@ describe('AdminDashboardPage screens by role', () => {
     expect(fetchStaff).toHaveBeenCalledTimes(1);
   });
 
-  it('opens Tables & QR Codes and Restaurant Settings as pages', async () => {
+  it('opens Tables & QR Codes and Settings as pages', async () => {
     signedInAs('manager');
     renderDashboard();
 
@@ -243,8 +255,8 @@ describe('AdminDashboardPage screens by role', () => {
     expect(await screen.findByRole('region', { name: 'Tables & QR Codes' })).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
 
-    fireEvent.click(screen.getByText('Restaurant Settings', { selector: '.admin-nav-item span' }));
-    expect(await screen.findByRole('region', { name: 'Restaurant Settings' })).toBeTruthy();
+    fireEvent.click(screen.getByText('Settings', { selector: '.admin-nav-item span' }));
+    expect(await screen.findByRole('region', { name: 'Settings' })).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
   });
@@ -429,7 +441,9 @@ describe('AdminDashboardPage problems and reports (Pro)', () => {
     fireEvent.click(screen.getByText('Alerts', { selector: '.admin-nav-item span' }));
     expect(await screen.findByText('Nothing waiting for you.')).toBeTruthy();
 
-    fireEvent.click(screen.getByText('Reports', { selector: '.admin-nav-item span' }));
+    // Reports is the Daily report tab of the Finance page
+    fireEvent.click(screen.getByText('Finance', { selector: '.admin-nav-item span' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Daily report' }));
     expect(await screen.findByRole('region', { name: 'Sales by payment method' })).toBeTruthy();
   });
 

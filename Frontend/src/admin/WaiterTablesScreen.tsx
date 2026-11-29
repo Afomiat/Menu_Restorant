@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BellRing, CheckCircle2, LogOut, Volume2, X } from 'lucide-react';
+import { BellRing, CheckCircle2, ConciergeBell, LogOut, Receipt, Volume2, Wallet, X, Armchair } from 'lucide-react';
+import KpiCard from './KpiCard';
 import type { BackendOrder, Bill, TableOrders } from '../types';
 import { fetchMyTables, updateAdminOrderStatus } from '../services/orderService';
 import { fetchBills } from '../services/billService';
@@ -36,11 +37,12 @@ interface WaiterTablesScreenProps {
   onBillsLoaded?: (bills: Bill[]) => void;
 }
 
+// Soft tags, the same colours as the rest of the admin
 const STATE_STYLE: Record<TableState, { label: string; color: string; bg: string }> = {
-  ready: { label: t.waiter.foodReady, color: '#15803d', bg: '#dcfce7' },
-  cooking: { label: t.waiter.cooking, color: '#b45309', bg: '#fef3c7' },
-  ordered: { label: t.waiter.ordered, color: '#1d4ed8', bg: '#dbeafe' },
-  none: { label: t.waiter.noOrders, color: '#64748b', bg: '#f1f5f9' },
+  ready: { label: t.waiter.foodReady, color: '#118D57', bg: '#D3FCD2' },
+  cooking: { label: t.waiter.cooking, color: '#B76E00', bg: '#FFF5CC' },
+  ordered: { label: t.waiter.ordered, color: '#006C9C', bg: '#CAFDF5' },
+  none: { label: t.waiter.noOrders, color: '#637381', bg: '#F4F6F8' },
 };
 
 /** The waiter's screen (Pro): their tables, what each is waiting for, and the Served button. */
@@ -120,7 +122,11 @@ export default function WaiterTablesScreen({
       <div className="rpt-header">
         <div>
           <h1 className="admin-top-title" style={{ margin: 0 }}>{t.waiter.title}</h1>
-          {fullName && <p className="rpt-subtitle">{fullName}</p>}
+          {/* With no sidebar on this screen, the header says who is signed in and as what */}
+          <p className="rpt-subtitle role-line">
+            {fullName && <span>{fullName}</span>}
+            <span className="role-tag">{t.roles.waiter}</span>
+          </p>
         </div>
         <div className="wt-actions">
           {onOpenSoldOut && <SoldOutButton count={soldOutCount} onClick={onOpenSoldOut} />}
@@ -149,7 +155,7 @@ export default function WaiterTablesScreen({
         </div>
       ))}
 
-      {error && <p role="status" style={{ color: '#dc2626', fontSize: '14px', margin: 0 }}>{error}</p>}
+      {error && <p role="status" className="fin-error">{error}</p>}
 
       {/* Until the first answer: the page's outline */}
       {!tables && !error && <SkeletonBlocks kpis={3} sections={[{ kind: 'cards', count: 3 }]} label={t.waiter.title} />}
@@ -158,24 +164,28 @@ export default function WaiterTablesScreen({
 
       {tables && tables.length > 0 && (
         <div className="rpt-kpis" role="region" aria-label={t.waiter.summary}>
-          <div className={`rpt-kpi ${readyCount > 0 ? 'rpt-kpi-good' : ''}`}>
-            <span className="rpt-kpi-label">{t.waiter.foodReady}</span>
-            <strong className="rpt-kpi-value">{readyCount}</strong>
-          </div>
-          <div className={`rpt-kpi ${askedCount > 0 ? 'rpt-kpi-warn' : ''}`}>
-            <span className="rpt-kpi-label">{t.waiter.billsAsked}</span>
-            <strong className="rpt-kpi-value">{askedCount}</strong>
-          </div>
-          <div className="rpt-kpi">
-            <span className="rpt-kpi-label">{t.waiter.owed}</span>
-            <strong className="rpt-kpi-value">{formatPrice(owed, currency || 'ETB')}</strong>
-          </div>
+          <KpiCard
+            label={t.waiter.foodReady}
+            value={readyCount}
+            tone={readyCount > 0 ? 'good' : undefined}
+            icon={<ConciergeBell size={22} />}
+            accent={readyCount > 0 ? 'success' : 'grey'}
+          />
+          <KpiCard
+            label={t.waiter.billsAsked}
+            value={askedCount}
+            tone={askedCount > 0 ? 'warn' : undefined}
+            icon={<Receipt size={22} />}
+            accent={askedCount > 0 ? 'warning' : 'grey'}
+          />
+          <KpiCard label={t.waiter.owed} value={formatPrice(owed, currency || 'ETB')} icon={<Wallet size={22} />} accent="info" />
         </div>
       )}
 
       <div className="admin-kitchen-tickets-grid">
         {sorted.map(({ table, orders }) => {
-          const state = STATE_STYLE[tableState(orders)];
+          const stateKey = tableState(orders);
+          const state = STATE_STYLE[stateKey];
           // The table's bill still in the waiter's hands (taking orders, or collected and not confirmed)
           const bill = billFor(table.table_number);
           // The bill's state next to the kitchen state, so "Bill asked" is seen without scrolling
@@ -187,9 +197,14 @@ export default function WaiterTablesScreen({
                 ? t.waiter.partPaid
                 : null;
           return (
-            <div key={table.id} className="bill-card wt-table" data-testid={`waiter-table-${table.table_number}`}>
+            <div key={table.id} className={`bill-card wt-table wt-table-${stateKey}`} data-testid={`waiter-table-${table.table_number}`}>
               <div className="bill-card-head">
-                <strong className="bill-card-title">{t.kitchen.table(table.table_number)}</strong>
+                <span className="wt-table-name">
+                  <span className="wt-table-icon" aria-hidden="true" style={{ color: state.color, background: state.bg }}>
+                    <Armchair size={20} />
+                  </span>
+                  <strong className="bill-card-title">{t.kitchen.table(table.table_number)}</strong>
+                </span>
                 <span style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                   <span className="bill-status" style={{ color: state.color, background: state.bg }}>
                     {state.label}
@@ -212,9 +227,9 @@ export default function WaiterTablesScreen({
                         <div className="wt-order-head">
                           <span>{t.waiter.order(i + 1)}</span>
                           {served ? (
-                            <span className="wt-served">{t.waiter.servedDone}</span>
+                            <span className="wt-served bill-status bill-status-confirmed">{t.waiter.servedDone}</span>
                           ) : (
-                            <span className={`wt-order-state wt-order-${order.status}`}>
+                            <span className={`wt-order-state wt-order-${order.status} bill-status`}>
                               {order.status === 'ready' ? t.waiter.foodReady : order.status === 'preparing' ? t.waiter.cooking : t.waiter.ordered}
                             </span>
                           )}
@@ -231,8 +246,7 @@ export default function WaiterTablesScreen({
                         </ul>
                         {order.status === 'ready' && (
                           <BusyButton
-                            className="admin-save-pill-btn"
-                            style={{ justifySelf: 'start' }}
+                            className="admin-save-pill-btn wt-serve"
                             busy={busyOrder === order.id}
                             icon={<CheckCircle2 size={14} />}
                             onClick={() => serve(order)}

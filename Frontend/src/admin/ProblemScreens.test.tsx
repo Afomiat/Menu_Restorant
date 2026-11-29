@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { pickOption } from './selectTestUtils';
 import type { Bill, CartItem, DailyReport, MenuItem, Problem, Walkout } from '../types';
 
 const svc = {
@@ -77,7 +78,7 @@ describe('DishProblemButton', () => {
 
     fireEvent.click(screen.getByText('Report problem'));
     const form = screen.getByRole('form', { name: 'What is wrong with Tibs?' });
-    fireEvent.change(within(form).getByLabelText('Report problem'), { target: { value: 'foreign_object' } });
+    pickOption(within(form).getByLabelText('Report problem'), 'Foreign object');
     fireEvent.change(within(form).getByLabelText('Note'), { target: { value: 'hair' } });
     fireEvent.submit(form);
 

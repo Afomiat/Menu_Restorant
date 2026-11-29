@@ -88,16 +88,20 @@ const ProTimingsSection = forwardRef<ProTimingsHandle, ProTimingsSectionProps>(f
   return (
     <section
       aria-label={t.settings.proTitle}
-      style={plain ? { display: 'grid', gap: '12px' } : { borderTop: '1px solid var(--admin-border)', paddingTop: '16px', display: 'grid', gap: '10px' }}
+      className={plain ? 'set-timings' : undefined}
+      style={plain ? undefined : { borderTop: '1px solid var(--admin-border)', paddingTop: '16px', display: 'grid', gap: '10px' }}
     >
-      {plain ? <h2 className="rpt-panel-title">{t.settings.proTitle}</h2> : <h4 style={{ margin: 0, fontSize: '14px' }}>{t.settings.proTitle}</h4>}
+      {/* On the settings page the group shows the title beside the card */}
+      {!plain && <h4 style={{ margin: 0, fontSize: '14px' }}>{t.settings.proTitle}</h4>}
       {loading ? (
         <Loader2 size={16} className="admin-spin" />
       ) : (
         <>
           {FIELDS.map((f) => (
-            <label key={f.key} className="admin-input-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+            <label key={f.key} className="admin-input-label set-timing" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
               <span>{f.label}</span>
+              {/* "min" is drawn by the stylesheet, so the field's name stays just the setting */}
+              <span className="set-num">
               <input
                 type="number"
                 inputMode="numeric"
@@ -108,6 +112,7 @@ const ProTimingsSection = forwardRef<ProTimingsHandle, ProTimingsSectionProps>(f
                 value={values[f.key] ?? ''}
                 onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
               />
+              </span>
             </label>
           ))}
           {error && (

@@ -63,7 +63,7 @@ export default function AdminConfirmModal({
               style={{
                 marginTop: '12px',
                 padding: '8px 12px',
-                backgroundColor: '#f8fafc',
+                backgroundColor: '#F9FAFB',
                 borderRadius: '8px',
                 fontSize: '13.5px',
                 fontWeight: 700,
@@ -80,7 +80,7 @@ export default function AdminConfirmModal({
         {/* Action Buttons */}
         <div
           className="admin-modal-footer"
-          style={{ justifyContent: 'center', gap: '12px', backgroundColor: '#f8fafc' }}
+          style={{ justifyContent: 'center', gap: '12px', backgroundColor: '#F9FAFB' }}
         >
           <button
             type="button"

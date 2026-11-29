@@ -46,7 +46,8 @@ export default function PushButton() {
           <BellRing size={14} /> {t.push.enable}
         </button>
       ) : (
-        <span role="status" style={{ fontSize: '12px', color: state === 'on' ? '#15803d' : '#64748b' }}>
+        <span role="status" className={`push-note push-note-${state === 'on' ? 'on' : 'off'}`}>
+          <BellRing size={16} aria-hidden="true" />
           {message}
         </span>
       )}

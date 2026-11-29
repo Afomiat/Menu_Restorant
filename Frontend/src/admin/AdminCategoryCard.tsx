@@ -36,8 +36,8 @@ function getCategoryIcon(name: string) {
 
   if (lower.includes('all')) {
     return {
-      icon: <UtensilsCrossed size={24} color="#475569" />,
-      bg: '#f1f5f9',
+      icon: <UtensilsCrossed size={24} color="#454F5B" />,
+      bg: '#F4F6F8',
     };
   }
   if (lower.includes('special') || lower.includes('chef') || lower.includes('feature')) {

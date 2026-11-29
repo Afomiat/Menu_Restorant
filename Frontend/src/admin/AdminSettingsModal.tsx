@@ -2,7 +2,8 @@ import { type ReactNode, useState, useEffect, useRef } from 'react';
 import AdminPageShell from './AdminPageShell';
 import { BusyButton } from './Loading';
 import { t } from '../i18n/en';
-import { X, Settings, RefreshCw, DollarSign, Store, MapPin, Palette, Image as ImageIcon, UploadCloud, Loader2, Trash2, Clock } from 'lucide-react';
+import Select from './Select';
+import { X, Settings, RefreshCw, Image as ImageIcon, UploadCloud, Loader2, Trash2 } from 'lucide-react';
 import type { RestaurantMeta, TenantSettings } from '../types';
 import AdminConfirmModal from './AdminConfirmModal';
 import ProTimingsSection, { type ProTimingsHandle } from './ProTimingsSection';
@@ -187,7 +188,7 @@ export default function AdminSettingsModal({
 
   const frame = (content: ReactNode) =>
     asPage ? (
-      <AdminPageShell title={t.settings.pageTitle} subtitle={t.settings.pageSubtitle} maxWidth={760} bare>
+      <AdminPageShell title={t.settings.pageTitle} subtitle={t.settings.pageSubtitle} maxWidth={1120} bare>
         {content}
       </AdminPageShell>
     ) : (
@@ -222,11 +223,11 @@ export default function AdminSettingsModal({
     <>
         <form onSubmit={handleSubmit}>
           <div className={asPage ? 'set-body' : 'admin-modal-body'} style={asPage ? undefined : { display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <SettingsGroup page={asPage} title={t.settings.groupRestaurant}>
+            <SettingsGroup page={asPage} title={t.settings.groupRestaurant} hint={t.settings.hintRestaurant}>
+            <div className="set-row">
             {/* Restaurant Name */}
             <div>
               <label className="admin-input-label">
-                <Store size={14} style={{ display: 'inline', marginRight: '5px' }} />
                 Restaurant Name *
               </label>
               <input
@@ -251,21 +252,21 @@ export default function AdminSettingsModal({
                 placeholder="e.g. Modern Dining & Lounge"
               />
             </div>
+            </div>
 
             {/* Currency Setting */}
             <div>
               <label className="admin-input-label">
-                <DollarSign size={14} style={{ display: 'inline', marginRight: '5px' }} />
                 Menu Currency *
               </label>
               <div style={{ display: 'flex', gap: '8px' }}>
-                <select
-                  className="admin-input-control"
+                <Select
+                  aria-label="Currency"
                   style={{ flex: 1 }}
                   disabled={isLiveMenu}
                   value={isCustomCurrency ? 'CUSTOM' : currency}
-                  onChange={(e) => {
-                    const val = e.target.value;
+                  options={[...COMMON_CURRENCIES.map((c) => ({ value: c.code, label: c.label })), { value: 'CUSTOM', label: 'Custom currency code...' }]}
+                  onChange={(val) => {
                     if (val === 'CUSTOM') {
                       setIsCustomCurrency(true);
                     } else {
@@ -273,14 +274,7 @@ export default function AdminSettingsModal({
                       setCurrency(val);
                     }
                   }}
-                >
-                  {COMMON_CURRENCIES.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.label}
-                    </option>
-                  ))}
-                  <option value="CUSTOM">Custom currency code...</option>
-                </select>
+                />
 
                 {isCustomCurrency && (
                   <input
@@ -303,11 +297,11 @@ export default function AdminSettingsModal({
             </div>
 
             </SettingsGroup>
-            <SettingsGroup page={asPage} title={t.settings.groupPlace}>
+            <SettingsGroup page={asPage} title={t.settings.groupPlace} hint={t.settings.hintPlace}>
+            <div className="set-row">
             {/* Delivery Address / Location */}
             <div>
               <label className="admin-input-label">
-                <MapPin size={14} style={{ display: 'inline', marginRight: '5px' }} />
                 Delivery Address / Location
               </label>
               <input
@@ -322,7 +316,6 @@ export default function AdminSettingsModal({
             {/* Opening Hours */}
             <div>
               <label className="admin-input-label">
-                <Clock size={14} style={{ display: 'inline', marginRight: '5px' }} />
                 Opening Hours
               </label>
               <input
@@ -333,15 +326,17 @@ export default function AdminSettingsModal({
                 placeholder="e.g. Daily 11:00 AM – 10:00 PM"
               />
             </div>
+            </div>
 
             </SettingsGroup>
-            <SettingsGroup page={asPage} title={t.settings.groupBrand}>
+            <SettingsGroup page={asPage} title={t.settings.groupBrand} hint={t.settings.hintBrand}>
             {/* Restaurant Logo */}
             <div>
               <label className="admin-input-label">
-                <ImageIcon size={14} style={{ display: 'inline', marginRight: '5px' }} />
                 Restaurant Logo
               </label>
+              <div className="set-media">
+              <ImageThumb url={logoUrl} alt="Logo preview" wide={false} onRemove={() => setLogoUrl('')} removeLabel="Remove logo" />
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                 <input
                   type="text"
@@ -378,29 +373,7 @@ export default function AdminSettingsModal({
                   )}
                 </button>
               </div>
-              {logoUrl && (
-                <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '10px', background: '#f8fafc', padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--admin-border)' }}>
-                  <img
-                    src={logoUrl}
-                    alt="Logo preview"
-                    style={{ height: '40px', maxWidth: '96px', objectFit: 'contain' }}
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).style.display = 'none';
-                    }}
-                  />
-                  <span style={{ fontSize: '13px', color: 'var(--admin-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
-                    {logoUrl}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setLogoUrl('')}
-                    style={{ background: 'none', border: 'none', color: 'var(--admin-danger)', cursor: 'pointer', padding: '4px' }}
-                    title="Remove logo"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              )}
+              </div>
               {logoUploadError && (
                 <p style={{ fontSize: '13px', color: 'var(--admin-danger)', margin: '4px 0 0 2px' }}>
                   {logoUploadError}
@@ -411,10 +384,11 @@ export default function AdminSettingsModal({
             {/* Hero Banner Showcase Image (Diagonal Card) */}
             <div>
               <label className="admin-input-label">
-                <ImageIcon size={14} style={{ display: 'inline', marginRight: '5px' }} />
                 Hero Banner Showcase Image (Diagonal Cut)
               </label>
 
+              <div className="set-media">
+              <ImageThumb url={heroImageUrl} alt="Hero banner preview" wide onRemove={() => setHeroImageUrl('')} removeLabel="Remove image" />
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                 <input
                   type="text"
@@ -451,30 +425,8 @@ export default function AdminSettingsModal({
                   )}
                 </button>
               </div>
+              </div>
 
-              {heroImageUrl && (
-                <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '10px', background: '#f8fafc', padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--admin-border)' }}>
-                  <img
-                    src={heroImageUrl}
-                    alt="Hero banner preview"
-                    style={{ width: '40px', height: '40px', borderRadius: '6px', objectFit: 'cover' }}
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).style.display = 'none';
-                    }}
-                  />
-                  <span style={{ fontSize: '13px', color: 'var(--admin-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
-                    {heroImageUrl}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setHeroImageUrl('')}
-                    style={{ background: 'none', border: 'none', color: 'var(--admin-danger)', cursor: 'pointer', padding: '4px' }}
-                    title="Remove image"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              )}
 
               {heroUploadError && (
                 <p style={{ fontSize: '13px', color: 'var(--admin-danger)', margin: '4px 0 0 2px' }}>
@@ -483,34 +435,26 @@ export default function AdminSettingsModal({
               )}
 
               <p style={{ fontSize: '13px', color: 'var(--admin-text-muted)', margin: '5px 0 0 2px' }}>
-                Displayed with a diagonal cut and blurred atmospheric backdrop on the customer menu hero banner.
+                Shown at the top of the customer menu, with a diagonal cut.
               </p>
             </div>
 
             {/* Primary Brand Color */}
             <div>
               <label className="admin-input-label">
-                <Palette size={14} style={{ display: 'inline', marginRight: '5px' }} />
                 Brand Primary Color
               </label>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div className="set-color">
                 <input
                   type="color"
+                  aria-label="Pick a colour"
                   value={primaryColor}
                   onChange={(e) => setPrimaryColor(e.target.value)}
-                  style={{
-                    width: '42px',
-                    height: '38px',
-                    borderRadius: '8px',
-                    border: '1px solid #e2e8f0',
-                    cursor: 'pointer',
-                    padding: '2px',
-                  }}
                 />
                 <input
                   type="text"
                   className="admin-input-control"
-                  style={{ flex: 1, fontFamily: 'monospace' }}
+                  aria-label="Colour code"
                   value={primaryColor}
                   onChange={(e) => setPrimaryColor(e.target.value)}
                 />
@@ -553,7 +497,7 @@ export default function AdminSettingsModal({
             </div>
             )}
             {showProTimings && (
-              <SettingsGroup page={asPage}>
+              <SettingsGroup page={asPage} title={t.settings.proTitle} hint={t.settings.hintTimings}>
                 <ProTimingsSection ref={timingsRef} onSaved={onTimingsSaved} plain={asPage} />
               </SettingsGroup>
             )}
@@ -593,12 +537,32 @@ export default function AdminSettingsModal({
 }
 
 /** On the page, each group of settings is its own card with a heading; in the dialog, a plain run of fields. */
-function SettingsGroup({ page, title, children }: { page: boolean; title?: string; children: ReactNode }) {
+function SettingsGroup({ page, title, hint, children }: { page: boolean; title?: string; hint?: string; children: ReactNode }) {
   if (!page) return <>{children}</>;
   return (
-    <section className="rpt-panel set-group" aria-label={title}>
-      {title && <h2 className="rpt-panel-title">{title}</h2>}
-      {children}
+    <section className="set-group" aria-label={title}>
+      <div className="set-group-intro">
+        {title && <h2 className="rpt-panel-title">{title}</h2>}
+        {hint && <p className="rpt-panel-hint">{hint}</p>}
+      </div>
+      <div className="rpt-panel set-group-card">{children}</div>
     </section>
+  );
+}
+
+/** The picked image as a small tile (empty tile when there is none), with a remove button. */
+function ImageThumb({ url, alt, wide, onRemove, removeLabel }: { url: string; alt: string; wide: boolean; onRemove: () => void; removeLabel: string }) {
+  // Remember which link failed to load, so a new link gets a fresh try
+  const [brokenUrl, setBrokenUrl] = useState('');
+  const broken = brokenUrl === url;
+  return (
+    <div className={`set-thumb ${wide ? 'set-thumb-wide' : ''}`}>
+      {url && !broken ? <img src={url} alt={alt} onError={() => setBrokenUrl(url)} /> : <ImageIcon size={22} aria-hidden="true" />}
+      {url && (
+        <button type="button" className="set-thumb-remove" onClick={onRemove} title={removeLabel} aria-label={removeLabel}>
+          <Trash2 size={14} />
+        </button>
+      )}
+    </div>
   );
 }

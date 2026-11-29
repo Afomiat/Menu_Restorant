@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef, type CSSProperties } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { Plus, AlertCircle, Sparkles, ChefHat, ExternalLink, UtensilsCrossed, ChevronLeft, ChevronRight, Menu as MenuIcon } from 'lucide-react';
+import { Plus, AlertCircle, Sparkles, ChefHat, ExternalLink, UtensilsCrossed, ChevronLeft, ChevronRight, Menu as MenuIcon, CheckCircle2, XCircle, LayoutGrid } from 'lucide-react';
+import KpiCard from './KpiCard';
 import useRestaurantMenu from '../hooks/useRestaurantMenu';
 import { PlanProvider } from '../context/PlanContext';
 import {
@@ -29,7 +30,7 @@ import {
   clearCompletedOrders,
 } from '../services/orderService';
 import { getAdminToken, clearAdminToken, getStoredStaff, type StaffUser } from '../services/apiClient';
-import { canManage, canUseKitchen, canViewFinance, normalizeRole } from '../utils/roles';
+import { canManage, canUseKitchen, canViewFinance, normalizeRole, roleLabel } from '../utils/roles';
 import { t } from '../i18n/en';
 import AdminStaffModal from './AdminStaffModal';
 import AdminRoleHome from './AdminRoleHome';
@@ -39,8 +40,7 @@ import { isBillAlertResolved } from '../utils/orderBoards';
 import BillsScreen from './BillsScreen';
 import DecisionsScreen from './DecisionsScreen';
 import { fetchDecisions } from '../services/problemService';
-import ReportsScreen from './ReportsScreen';
-import FinanceDashboard from './FinanceDashboard';
+import FinancePage from './FinancePage';
 import { isAdminView, type AdminView } from '../utils/adminViews';
 import { useBell } from '../hooks/useBell';
 import { hasPlan } from '../utils/plan';
@@ -71,7 +71,6 @@ interface VeryLateAlert {
 }
 import { useKitchenWebSocket } from '../hooks/useKitchenWebSocket';
 import type { MenuItem, Category, RestaurantMeta, RestaurantMenu, CartItem, OrderStatus, PlanTier, Bill, Decisions } from '../types';
-import { PLAN_INFO } from '../utils/plan';
 import { matchesSearchQuery } from '../utils/search';
 import { DashboardSkeleton } from './Loading';
 import NotFoundPage from '../pages/NotFoundPage';
@@ -218,6 +217,9 @@ export default function AdminDashboardPage() {
   const isManager = canManage(staffRole);
   const isFinance = canViewFinance(staffRole);
   const isFinanceRole = staffRole === 'finance';
+  // Waiters and cashiers (and finance staff without Pro) have no pages to switch between,
+  // so they get no sidebar: their screen has its own Sign out button
+  const hasSidebar = isManager || canUseKitchen(staffRole) || (isFinance && hasPlan(planFromBackend, 'pro'));
   const viewToShow: AdminView =
     staffRole === 'chef'
       ? 'kitchen'
@@ -830,6 +832,7 @@ export default function AdminDashboardPage() {
     <div className="admin-layout-root" style={adminThemeStyle}>
       <OfflineBanner />
       {/* GoMeal Style Left Navigation Sidebar with Mobile Drawer Support */}
+      {hasSidebar && (
       <AdminSidebar
         meta={meta!}
         slug={slug}
@@ -844,26 +847,30 @@ export default function AdminDashboardPage() {
         isMobileOpen={isMobileSidebarOpen}
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
         role={staffRole}
+        fullName={staffUser?.full_name}
         alertsCount={decisionsCount}
       />
+      )}
 
       {/* Mobile Top Header (Visible on screens <= 1024px) */}
       <header className="admin-mobile-header">
         <div className="admin-mobile-header-brand">
           {/* Opens the sidebar drawer: on phones and tablets it is the only way to Bills, Alerts,
               Reports, Staff, Tables, Settings and Sign Out */}
-          <button
-            type="button"
-            className="admin-mobile-menu-btn"
-            onClick={() => setIsMobileSidebarOpen(true)}
-            aria-label="Open navigation menu"
-            aria-expanded={isMobileSidebarOpen}
-          >
-            <MenuIcon size={22} />
-          </button>
-          <span className="admin-fancy-staff-title">
-            <span className="staff-part">Staff</span>{' '}
-            <span className="dashboard-part">Dashboard</span>
+          {hasSidebar && (
+            <button
+              type="button"
+              className="admin-mobile-menu-btn"
+              onClick={() => setIsMobileSidebarOpen(true)}
+              aria-label="Open navigation menu"
+              aria-expanded={isMobileSidebarOpen}
+            >
+              <MenuIcon size={22} />
+            </button>
+          )}
+          <span className="admin-mobile-title-wrap">
+            <span className="admin-mobile-title">{meta?.name || 'Dashboard'}</span>
+            {staffRole && <span className="admin-mobile-role">{roleLabel(staffRole)}</span>}
           </span>
         </div>
 
@@ -971,10 +978,13 @@ export default function AdminDashboardPage() {
             confirmReminderMinutes={billTimings.confirm}
             onLoaded={updateDecisionsCount}
           />
-        ) : isFinance && isPro && viewToShow === 'reports' ? (
-          <ReportsScreen currency={meta.currency || 'ETB'} />
-        ) : isFinance && isPro && viewToShow === 'finance' ? (
-          <FinanceDashboard currency={meta.currency || 'ETB'} />
+        ) : isFinance && isPro && (viewToShow === 'finance' || viewToShow === 'reports') ? (
+          // One Finance page; its Daily report tab keeps the old ?view=reports address, so a reload stays on it
+          <FinancePage
+            tab={viewToShow === 'reports' ? 'daily' : 'overview'}
+            onTabChange={(tab) => setActiveView(tab === 'daily' ? 'reports' : 'finance')}
+            currency={meta.currency || 'ETB'}
+          />
         ) : isManager && isPro && viewToShow === 'bills' ? (
           <BillsScreen role={staffRole} currency={meta.currency || 'ETB'} refreshSignal={ordersChanged} onBillsLoaded={dropResolvedBillAlerts} />
         ) : staffRole === 'waiter' && isPro ? (
@@ -1023,33 +1033,9 @@ export default function AdminDashboardPage() {
           <>
             {/* Top Navigation Bar: Title, and Tools */}
             <div className="admin-top-nav">
-              <div className="admin-top-title-wrap" style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                <h1 className="admin-top-title admin-fancy-staff-title">
-                  <span className="staff-part">Staff</span>{' '}
-                  <span className="dashboard-part">Dashboard</span>
-                </h1>
-
-                {/* Plan Tier Badge (read-only — reflects PostgreSQL tenants.plan) */}
-                <span
-                  title={`Plan tier: ${planFromBackend.toUpperCase()}. Managed via backend.`}
-                  style={{
-                    border: 'none',
-                    borderRadius: '999px',
-                    padding: '5px 12px',
-                    fontSize: '11px',
-                    fontWeight: 800,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                    letterSpacing: '0.5px',
-                    textTransform: 'uppercase',
-                    background: PLAN_INFO[planFromBackend].gradient,
-                    color: '#ffffff',
-                    boxShadow: `0 2px 8px ${PLAN_INFO[planFromBackend].color}59`,
-                  }}
-                >
-                  <span>{PLAN_INFO[planFromBackend].icon} {PLAN_INFO[planFromBackend].label} Plan</span>
-                </span>
+              <div className="admin-top-title-wrap">
+                <h1 className="admin-top-title">Dashboard</h1>
+                <p className="rpt-subtitle">Your menu: dishes, categories and what is sold out.</p>
               </div>
 
               {/* Right Action Tools */}
@@ -1069,10 +1055,37 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
+            {/* The menu at a glance */}
+            <div className="rpt-kpis menu-kpis" role="region" aria-label="Menu summary">
+              <KpiCard label="Dishes" value={items.length} hint="On the menu" icon={<UtensilsCrossed size={22} />} accent="primary" />
+              <KpiCard
+                label="In stock"
+                value={items.filter((it) => it.available !== false).length}
+                hint="Customers can order"
+                icon={<CheckCircle2 size={22} />}
+                accent="success"
+              />
+              <KpiCard
+                label="Sold out"
+                value={items.filter((it) => it.available === false).length}
+                hint="Hidden from ordering"
+                tone={items.some((it) => it.available === false) ? 'bad' : undefined}
+                icon={<XCircle size={22} />}
+                accent={items.some((it) => it.available === false) ? 'error' : 'grey'}
+              />
+              <KpiCard
+                label="Categories"
+                value={categories.filter((cat) => cat.id.toLowerCase() !== 'all' && cat.name.toLowerCase() !== 'all' && cat.name.toLowerCase() !== 'all dishes').length}
+                hint="Groups on the menu"
+                icon={<LayoutGrid size={22} />}
+                accent="info"
+              />
+            </div>
+
             {/* ── Category Horizontal Strip with Cute Nav Buttons ──────────────── */}
             <div className="admin-category-strip-wrap">
               <div className="admin-section-header">
-                <h2 className="admin-section-title">Category</h2>
+                <h2 className="admin-section-title">Categories</h2>
               </div>
 
               <div className="admin-category-carousel-wrap">
@@ -1150,8 +1163,8 @@ export default function AdminDashboardPage() {
 
             {/* ── Dishes Cards Grid Section ─────────────────────────────────────── */}
             <div>
-              <div className="admin-section-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px', marginBottom: '20px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+              <div className="admin-section-header menu-dishes-head">
+                <div className="menu-dishes-title">
                   <h2 className="admin-section-title" style={{ margin: 0 }}>
                     {selectedCategory === 'all'
                       ? 'All Dishes'
@@ -1159,68 +1172,44 @@ export default function AdminDashboardPage() {
                     ({stockFilter === 'all' && !searchQuery ? catTotalCount : filteredItems.length})
                   </h2>
 
-                  {/* Unified SearchBar right next to All Dishes */}
+                </div>
+
+                <div className="menu-toolbar">
+                  {/* Stock filter scoped to the selected category: tabs with a count each */}
+                  <div className="menu-tabs" role="group" aria-label="Show">
+                    {(
+                      [
+                        { id: 'all', label: 'All', count: catTotalCount, tone: 'grey' },
+                        { id: 'in-stock', label: 'In stock', count: catInStockCount, tone: 'success' },
+                        { id: 'out-of-stock', label: 'Sold out', count: catSoldOutCount, tone: 'error' },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        className={`menu-tab ${stockFilter === tab.id ? 'menu-tab-on' : ''}`}
+                        aria-pressed={stockFilter === tab.id}
+                        onClick={() => setStockFilter(tab.id)}
+                      >
+                        {tab.label}
+                        <span className={`menu-tab-count menu-tab-count-${tab.tone}`}>{tab.count}</span>
+                      </button>
+                    ))}
+                  </div>
+
                   <SearchBar
                     value={searchQuery}
                     onChange={setSearchQuery}
                     placeholder="Search dishes..."
                     variant="admin"
-                    style={{ width: '480px', maxWidth: '100%' }}
+                    style={{ width: '360px', maxWidth: '100%' }}
                   />
-                </div>
-
-                {/* Stock Filter Pills Scoped to the Selected Category */}
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                  <button
-                    type="button"
-                    className={`admin-sec-pill-btn ${stockFilter === 'all' ? 'active' : ''}`}
-                    style={
-                      stockFilter === 'all'
-                        ? { borderColor: 'var(--admin-primary)', color: 'var(--admin-primary)' }
-                        : undefined
-                    }
-                    onClick={() => setStockFilter('all')}
-                  >
-                    All ({catTotalCount})
-                  </button>
-                  <button
-                    type="button"
-                    className={`admin-sec-pill-btn ${stockFilter === 'in-stock' ? 'active' : ''}`}
-                    style={
-                      stockFilter === 'in-stock'
-                        ? { borderColor: '#10b981', color: '#10b981' }
-                        : undefined
-                    }
-                    onClick={() => setStockFilter('in-stock')}
-                  >
-                    In Stock ({catInStockCount})
-                  </button>
-                  <button
-                    type="button"
-                    className={`admin-sec-pill-btn ${stockFilter === 'out-of-stock' ? 'active' : ''}`}
-                    style={
-                      stockFilter === 'out-of-stock'
-                        ? { borderColor: '#ef4444', color: '#ef4444' }
-                        : undefined
-                    }
-                    onClick={() => setStockFilter('out-of-stock')}
-                  >
-                    Sold Out ({catSoldOutCount})
-                  </button>
                 </div>
               </div>
 
               {/* Dish Cards Grid */}
               {filteredItems.length === 0 ? (
-                <div
-                  style={{
-                    backgroundColor: '#ffffff',
-                    border: '1px dashed var(--admin-border)',
-                    borderRadius: 'var(--admin-radius)',
-                    padding: '60px 20px',
-                    textAlign: 'center',
-                  }}
-                >
+                <div className="menu-empty">
                   <Sparkles size={36} color="var(--admin-text-subtle)" style={{ margin: '0 auto 12px auto' }} />
                   <h3 style={{ fontSize: '18px', fontWeight: 800, margin: '0 0 6px 0' }}>
                     {stockFilter === 'out-of-stock'

@@ -6,7 +6,9 @@ import { formatPrice } from '../utils/currency';
 import { groupTickets } from '../utils/orderBoards';
 import { timerState } from '../utils/kitchenTimer';
 import { useNow } from '../hooks/useNow';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, Clock, DoorOpen, MessageSquareWarning, Timer, Users, Wallet } from 'lucide-react';
+import type { ReactNode } from 'react';
+import KpiCard from './KpiCard';
 import PushButton from './PushButton';
 import { BusyButton, SkeletonBlocks } from './Loading';
 import { t } from '../i18n/en';
@@ -98,7 +100,7 @@ export default function DecisionsScreen({
         </div>
       </div>
       <PushButton />
-      {error && <p role="status" style={{ color: '#dc2626', fontSize: '14px', margin: 0 }}>{error}</p>}
+      {error && <p role="status" className="fin-error">{error}</p>}
 
       {/* Until the first answer: the page's outline */}
       {!data && !error && <SkeletonBlocks kpis={4} sections={[{ kind: 'cards', count: 2 }, { kind: 'rows', count: 3 }]} label={t.decisionsScreen.title} />}
@@ -106,46 +108,50 @@ export default function DecisionsScreen({
       {data && (
         <>
           <div className="rpt-kpis" role="region" aria-label={t.decisionsScreen.summary}>
-            <Counter label={t.decisionsScreen.problems} count={data.problems.length} tone="warn" />
-            <Counter label={t.decisionsScreen.walkouts} count={data.walkouts.length} tone="bad" />
-            <Counter label={t.decisionsScreen.late} count={late.length} tone="bad" />
-            <Counter label={t.decisionsScreen.unpaid} count={unpaid.length} tone="warn" />
+            <Counter label={t.decisionsScreen.problems} count={data.problems.length} tone="warn" icon={<MessageSquareWarning size={22} />} />
+            <Counter label={t.decisionsScreen.walkouts} count={data.walkouts.length} tone="bad" icon={<DoorOpen size={22} />} />
+            <Counter label={t.decisionsScreen.late} count={late.length} tone="bad" icon={<Timer size={22} />} />
+            <Counter label={t.decisionsScreen.unpaid} count={unpaid.length} tone="warn" icon={<Wallet size={22} />} />
           </div>
 
           {nothing && (
             <div className="rpt-panel alr-clear">
-              <CheckCircle2 size={28} />
-              <div>
-                <strong>{t.decisionsScreen.none}</strong>
-                <p className="rpt-muted" style={{ margin: '4px 0 0' }}>{t.decisionsScreen.noneHint}</p>
-              </div>
+              <span className="kpi-icon kpi-icon-success" aria-hidden="true">
+                <CheckCircle2 size={26} />
+              </span>
+              <strong>{t.decisionsScreen.none}</strong>
+              <p className="rpt-muted">{t.decisionsScreen.noneHint}</p>
             </div>
           )}
 
-          {data.problems.length > 0 && (
-            <section aria-label={t.decisionsScreen.problems} className="bill-section">
-              <h2 className="bill-section-title">
-                {t.decisionsScreen.problems} <span className="rpt-count">{data.problems.length}</span>
-              </h2>
-              <div className="admin-kitchen-tickets-grid">
-                {data.problems.map((p) => (
-                  <ProblemCard key={p.id} problem={p} onDecided={load} />
-                ))}
-              </div>
-            </section>
-          )}
+          {(data.problems.length > 0 || data.walkouts.length > 0) && (
+            <div className="alr-pair">
+              {data.problems.length > 0 && (
+                <section aria-label={t.decisionsScreen.problems} className="bill-section">
+                  <h2 className="bill-section-title">
+                    {t.decisionsScreen.problems} <span className="rpt-count">{data.problems.length}</span>
+                  </h2>
+                  <div className="alr-cards">
+                    {data.problems.map((p) => (
+                      <ProblemCard key={p.id} problem={p} onDecided={load} />
+                    ))}
+                  </div>
+                </section>
+              )}
 
-          {data.walkouts.length > 0 && (
-            <section aria-label={t.decisionsScreen.walkouts} className="bill-section">
-              <h2 className="bill-section-title">
-                {t.decisionsScreen.walkouts} <span className="rpt-count">{data.walkouts.length}</span>
-              </h2>
-              <div className="admin-kitchen-tickets-grid">
-                {data.walkouts.map((w) => (
-                  <WalkoutCard key={w.bill_id} walkout={w} currency={currency} onDecided={load} />
-                ))}
-              </div>
-            </section>
+              {data.walkouts.length > 0 && (
+                <section aria-label={t.decisionsScreen.walkouts} className="bill-section">
+                  <h2 className="bill-section-title">
+                    {t.decisionsScreen.walkouts} <span className="rpt-count">{data.walkouts.length}</span>
+                  </h2>
+                  <div className="alr-cards">
+                    {data.walkouts.map((w) => (
+                      <WalkoutCard key={w.bill_id} walkout={w} currency={currency} onDecided={load} />
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
           )}
 
           {late.length > 0 && (
@@ -153,15 +159,24 @@ export default function DecisionsScreen({
               <h2 className="bill-section-title">
                 {t.decisionsScreen.late} <span className="rpt-count">{late.length}</span>
               </h2>
-              <ul className="rpt-rows rpt-loss-list">
-                {late.map((tk) => (
-                  <li key={tk.orderId} data-testid={`late-${tk.orderId}`} className="rpt-row rpt-loss">
-                    <span className="rpt-row-main rpt-stack">
-                      <strong>{t.decisionsScreen.lateLine(tk.tableNumber, Math.floor((now - (tk.startedAt || now)) / MIN), tk.targetMinutes)}</strong>
-                      <span className="rpt-muted">{tk.items.map((row) => `${row.quantity}× ${row.item.name}`).join(', ')}</span>
-                    </span>
-                  </li>
-                ))}
+              <ul className="alr-list">
+                {late.map((tk) => {
+                  const cooking = Math.floor((now - (tk.startedAt || now)) / MIN);
+                  return (
+                    <li key={tk.orderId} data-testid={`late-${tk.orderId}`} className="alr-row">
+                      <span className="alr-row-icon alr-row-icon-bad" aria-hidden="true">
+                        <Timer size={20} />
+                      </span>
+                      <span className="alr-row-text">
+                        <strong>{t.decisionsScreen.lateLine(tk.tableNumber, cooking, tk.targetMinutes)}</strong>
+                        <span className="rpt-muted">{tk.items.map((row) => `${row.quantity}× ${row.item.name}`).join(', ')}</span>
+                      </span>
+                      <span className="alr-row-end">
+                        <span className="bill-status bill-status-walkout">{t.decisionsScreen.over(Math.max(0, cooking - tk.targetMinutes))}</span>
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           )}
@@ -171,10 +186,13 @@ export default function DecisionsScreen({
               <h2 className="bill-section-title">
                 {t.decisionsScreen.unpaid} <span className="rpt-count">{unpaid.length}</span>
               </h2>
-              <ul className="rpt-rows rpt-loss-list">
+              <ul className="alr-list">
                 {unpaid.map((b) => (
-                  <li key={b.id} data-testid={`unpaid-${b.id}`} className="rpt-row rpt-loss rpt-loss-warn">
-                    <span className="rpt-row-main rpt-stack">
+                  <li key={b.id} data-testid={`unpaid-${b.id}`} className="alr-row">
+                    <span className="alr-row-icon alr-row-icon-warn" aria-hidden="true">
+                      <Wallet size={20} />
+                    </span>
+                    <span className="alr-row-text">
                       <strong>
                         {b.status === 'collected'
                           ? t.decisionsScreen.collectedAgo(b.table_number, minutesSince(b.collected_at, now))
@@ -182,7 +200,7 @@ export default function DecisionsScreen({
                       </strong>
                       <span className="rpt-muted">{b.waiter_name ? t.decisionsScreen.waiterName(b.waiter_name) : t.reports.noWaiter}</span>
                     </span>
-                    <strong>{formatPrice(b.status === 'collected' ? b.amount_paid : b.amount_owed, currency)}</strong>
+                    <strong className="alr-row-end alr-amount">{formatPrice(b.status === 'collected' ? b.amount_paid : b.amount_owed, currency)}</strong>
                   </li>
                 ))}
               </ul>
@@ -194,12 +212,16 @@ export default function DecisionsScreen({
   );
 }
 
-function Counter({ label, count, tone }: { label: string; count: number; tone: 'warn' | 'bad' }) {
+function Counter({ label, count, tone, icon }: { label: string; count: number; tone: 'warn' | 'bad'; icon: ReactNode }) {
+  // The tile stays grey while there is nothing to do, so a calm page looks calm
   return (
-    <div className={`rpt-kpi ${count > 0 ? `rpt-kpi-${tone}` : ''}`}>
-      <span className="rpt-kpi-label">{label}</span>
-      <strong className="rpt-kpi-value">{count}</strong>
-    </div>
+    <KpiCard
+      label={label}
+      value={count}
+      tone={count > 0 ? tone : undefined}
+      icon={icon}
+      accent={count === 0 ? 'grey' : tone === 'bad' ? 'error' : 'warning'}
+    />
   );
 }
 
@@ -265,18 +287,25 @@ function ProblemCard({ problem, onDecided }: { problem: Problem; onDecided: () =
       </div>
       {problem.note && <p className="alr-note">“{problem.note}”</p>}
       <div className="alr-facts">
-        <span>{t.problems.people(problem.ready_by_name, problem.served_by_name, problem.reported_by_name)}</span>
-        <span data-testid="problem-times">
+        <span className="alr-fact">
+          <Users size={16} aria-hidden="true" />
+          {t.problems.people(problem.ready_by_name, problem.served_by_name, problem.reported_by_name)}
+        </span>
+        <span className="alr-fact" data-testid="problem-times">
+          <Clock size={16} aria-hidden="true" />
           {t.decisionsScreen.times(clock(problem.reported_at), clock(problem.started_at), clock(problem.ready_at), clock(problem.served_at))}
         </span>
       </div>
-      <Choices
-        name={`decision-${problem.id}`}
-        label={t.decisionsScreen.decide}
-        options={(['remake', 'remove_from_bill'] as ProblemDecision[]).map((d) => ({ value: d, label: t.problems.decisions[d] }))}
-        value={decision}
-        onChange={setDecision}
-      />
+      <div className="alr-fault">
+        <span className="alr-fault-label">{t.decisionsScreen.whatToDo}</span>
+        <Choices
+          name={`decision-${problem.id}`}
+          label={t.decisionsScreen.decide}
+          options={(['remake', 'remove_from_bill'] as ProblemDecision[]).map((d) => ({ value: d, label: t.problems.decisions[d] }))}
+          value={decision}
+          onChange={setDecision}
+        />
+      </div>
       <div className="alr-fault">
         <span className="alr-fault-label">{t.problems.fault}</span>
         <Choices
@@ -287,12 +316,14 @@ function ProblemCard({ problem, onDecided }: { problem: Problem; onDecided: () =
           onChange={setFault}
         />
       </div>
-      <BusyButton type="submit" className="admin-save-pill-btn" busy={busy} disabled={!ready} style={{ justifySelf: 'start', opacity: ready ? 1 : 0.45 }}>
-        {t.decisionsScreen.decide}
-      </BusyButton>
-      {!ready && <span className="rpt-muted">{t.decisionsScreen.chooseBoth}</span>}
+      <div className="alr-foot">
+        <BusyButton type="submit" className="admin-save-pill-btn" busy={busy} disabled={!ready} style={{ opacity: ready ? 1 : 0.45 }}>
+          {t.decisionsScreen.decide}
+        </BusyButton>
+        {!ready && <span className="rpt-muted">{t.decisionsScreen.chooseBoth}</span>}
+      </div>
       {error && (
-        <span role="alert" style={{ color: '#dc2626', fontSize: '14px' }}>
+        <span role="alert" className="alr-error">
           {error}
         </span>
       )}
@@ -322,10 +353,18 @@ function WalkoutCard({ walkout, currency, onDecided }: { walkout: Walkout; curre
     <div data-testid={`walkout-${walkout.bill_id}`} className="bill-card">
       <div className="bill-card-head">
         <strong className="bill-card-title">{t.walkouts.summary(walkout.table_number, formatPrice(walkout.amount, currency), walkout.waiter_name)}</strong>
+        <span className="bill-status bill-status-walkout">{t.decisionsScreen.walkoutTag}</span>
       </div>
-      {walkout.walkout_at && <div className="alr-facts">{t.walkouts.markedAt(clock(walkout.walkout_at), walkout.marked_by_name)}</div>}
+      {walkout.walkout_at && (
+        <div className="alr-facts">
+          <span className="alr-fact">
+            <Clock size={16} aria-hidden="true" />
+            {t.walkouts.markedAt(clock(walkout.walkout_at), walkout.marked_by_name)}
+          </span>
+        </div>
+      )}
       <input className="admin-input-control" aria-label={t.walkouts.note} placeholder={t.walkouts.note} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+      <div className="alr-foot">
         {(['waiter_pays', 'restaurant_loss'] as WalkoutDecision[]).map((d) => (
           <BusyButton key={d} className="admin-sec-pill-btn" busy={busy === d} disabled={busy !== null} onClick={() => decide(d)}>
             {t.walkouts.decisions[d]}
@@ -333,7 +372,7 @@ function WalkoutCard({ walkout, currency, onDecided }: { walkout: Walkout; curre
         ))}
       </div>
       {error && (
-        <span role="alert" style={{ color: '#dc2626', fontSize: '14px' }}>
+        <span role="alert" className="alr-error">
           {error}
         </span>
       )}

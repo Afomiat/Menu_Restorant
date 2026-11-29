@@ -5,6 +5,7 @@ import { markWalkout } from '../services/problemService';
 import { formatPrice } from '../utils/currency';
 import { t } from '../i18n/en';
 import { BusyButton } from './Loading';
+import Select from './Select';
 import { MoreHorizontal } from 'lucide-react';
 
 interface BillCardProps {
@@ -84,7 +85,17 @@ export default function BillCard({ bill, role, currency = 'ETB', onChanged, show
         <strong className="bill-card-title">{showTable ? t.kitchen.table(bill.table_number) : t.bills.heading}</strong>
         <span className={`bill-status bill-status-${bill.status}`}>{t.bills.status[bill.status]}</span>
       </div>
-      <div className="bill-card-waiter">{t.bills.waiter(bill.waiter_name)}</div>
+      <div className="bill-card-waiter">
+        <span className="bill-waiter-av" aria-hidden="true">
+          {(bill.waiter_name || '?')
+            .split(/\s+/)
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((w) => w[0]?.toUpperCase())
+            .join('')}
+        </span>
+        {t.bills.waiter(bill.waiter_name)}
+      </div>
       <div className="bill-amounts">
         <span>
           <span className="bill-amount-label">{t.bills.total}</span>
@@ -169,13 +180,7 @@ export default function BillCard({ bill, role, currency = 'ETB', onChanged, show
           </label>
           <label className="admin-input-label">
             {t.bills.method}
-            <select className="admin-input-control" value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
-              {METHODS.map((m) => (
-                <option key={m} value={m}>
-                  {t.bills.methods[m]}
-                </option>
-              ))}
-            </select>
+            <Select value={method} onChange={setMethod} options={METHODS.map((m) => ({ value: m, label: t.bills.methods[m] }))} />
           </label>
           {method !== 'cash' && (
             <div>
@@ -183,7 +188,7 @@ export default function BillCard({ bill, role, currency = 'ETB', onChanged, show
                 {t.bills.reference}
                 <input className="admin-input-control" maxLength={64} value={reference} onChange={(e) => setReference(e.target.value)} />
               </label>
-              <span style={{ fontSize: '13px', color: '#64748b' }}>{t.bills.referenceHint}</span>
+              <span style={{ fontSize: '13px', color: '#637381' }}>{t.bills.referenceHint}</span>
             </div>
           )}
           <BusyButton type="submit" className="admin-save-pill-btn" busy={busyAction === 'save'} disabled={busy}>
@@ -256,14 +261,12 @@ export default function BillCard({ bill, role, currency = 'ETB', onChanged, show
             run(() => handoverBill(bill.id, handoverTo));
           }}
         >
-          <select className="admin-input-control" aria-label={t.bills.handoverTo} value={handoverTo} onChange={(e) => setHandoverTo(e.target.value)}>
-            <option value="">{t.bills.handoverTo}</option>
-            {colleagues.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.full_name} ({t.roles[c.role]})
-              </option>
-            ))}
-          </select>
+          <Select
+            aria-label={t.bills.handoverTo}
+            value={handoverTo}
+            onChange={setHandoverTo}
+            options={[{ value: '', label: t.bills.handoverTo }, ...colleagues.map((c) => ({ value: c.id, label: `${c.full_name} (${t.roles[c.role]})` }))]}
+          />
           <BusyButton type="submit" className="admin-save-pill-btn" busy={busyAction === 'save'} disabled={busy || !handoverTo}>
             {t.bills.save}
           </BusyButton>

@@ -153,7 +153,7 @@ export default function AdminDishCard({
             <span
               className="admin-dish-prep"
               title={text.dish.prepBadgeTitle}
-              style={{ fontSize: '11px', fontWeight: 700, color: '#475569', background: '#f1f5f9', borderRadius: '999px', padding: '2px 8px', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+              style={{ fontSize: '11px', fontWeight: 700, color: '#454F5B', background: '#F4F6F8', borderRadius: '999px', padding: '2px 8px', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
             >
               <Clock size={11} /> {text.dish.prepBadge(item.prepMinutes)}
             </span>

@@ -58,10 +58,25 @@ export default function ShiftBar({
   const since = shift ? new Date(shift.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
-      <span style={{ fontSize: '13px', color: '#475569', fontWeight: 600 }} data-testid="shift-status">
-        {shift ? t.shift.onShift(since) : t.shift.offShift}
-      </span>
+    <div className="shift-bar">
+      <span className={`shift-dot ${shift ? 'shift-dot-on' : ''}`} aria-hidden="true" />
+      <div className="shift-text">
+        <span className="shift-status" data-testid="shift-status">
+          {shift ? t.shift.onShift(since) : t.shift.offShift}
+        </span>
+        {shift && totals && (
+          <span className="shift-totals" data-testid="shift-totals">
+            {role === 'cashier'
+              ? t.myShift.confirmed(formatPrice(totals.confirmed, currency), totals.bills)
+              : t.myShift.collected(formatPrice(totals.collected, currency), formatPrice(totals.not_confirmed, currency))}
+          </span>
+        )}
+        {error && (
+          <span role="alert" className="shift-error">
+            {error}
+          </span>
+        )}
+      </div>
       {shift ? (
         <BusyButton className="admin-sec-pill-btn" busy={busy} onClick={() => run(endShift, () => null)}>
           {t.shift.end}
@@ -70,18 +85,6 @@ export default function ShiftBar({
         <BusyButton className="admin-save-pill-btn" busy={busy} onClick={() => run(startShift, (s) => s)}>
           {t.shift.start}
         </BusyButton>
-      )}
-      {shift && totals && (
-        <span style={{ fontSize: '13px', color: '#0f172a' }} data-testid="shift-totals">
-          {role === 'cashier'
-            ? t.myShift.confirmed(formatPrice(totals.confirmed, currency), totals.bills)
-            : t.myShift.collected(formatPrice(totals.collected, currency), formatPrice(totals.not_confirmed, currency))}
-        </span>
-      )}
-      {error && (
-        <span role="alert" style={{ color: '#dc2626', fontSize: '13px' }}>
-          {error}
-        </span>
       )}
     </div>
   );

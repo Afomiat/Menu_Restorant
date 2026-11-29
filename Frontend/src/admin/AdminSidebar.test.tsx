@@ -69,7 +69,7 @@ describe('AdminSidebar by role', () => {
   it('shows a manager everything, with Staff marked PRO below the Pro plan', () => {
     render(<AdminSidebar meta={{ ...baseMeta, plan: 'plus' }} slug="aura" onOpenStaff={vi.fn()} onOpenSettings={vi.fn()} onLogout={vi.fn()} onChangeDesign={vi.fn()} role="manager" />);
 
-    expect(navItems()).toEqual(['Dashboard', 'Kitchen Orders', 'StaffPRO', 'Tables & QR Codes', 'Restaurant Settings', 'Sign Out']);
+    expect(navItems()).toEqual(['Dashboard', 'Kitchen Orders', 'StaffPRO', 'Tables & QR Codes', 'Settings', 'Sign Out']);
     expect(screen.getByRole('radiogroup', { name: 'Menu design' })).toBeTruthy();
   });
 
@@ -133,18 +133,19 @@ describe('AdminSidebar Bills (Pro managers)', () => {
   });
 });
 
-describe('AdminSidebar Alerts and Reports (Pro managers)', () => {
-  it('opens Alerts and Reports', () => {
+describe('AdminSidebar Alerts and Finance (Pro managers)', () => {
+  it('opens Alerts and Finance (which holds the daily report)', () => {
     const onSelectView = vi.fn();
     render(<AdminSidebar meta={{ ...baseMeta, plan: 'pro' }} slug="aura" onSelectView={onSelectView} role="manager" />);
 
     fireEvent.click(screen.getByText('Alerts'));
-    fireEvent.click(screen.getByText('Reports'));
-    expect(onSelectView.mock.calls.map((c) => c[0])).toEqual(['alerts', 'reports']);
+    fireEvent.click(screen.getByText('Finance'));
+    expect(onSelectView.mock.calls.map((c) => c[0])).toEqual(['alerts', 'finance']);
+    expect(screen.queryByText('Reports')).toBeNull();
     cleanup();
 
     render(<AdminSidebar meta={{ ...baseMeta, plan: 'plus' }} slug="aura" onSelectView={vi.fn()} role="manager" />);
     expect(screen.queryByText('Alerts')).toBeNull();
-    expect(screen.queryByText('Reports')).toBeNull();
+    expect(screen.queryByText('Finance')).toBeNull();
   });
 });

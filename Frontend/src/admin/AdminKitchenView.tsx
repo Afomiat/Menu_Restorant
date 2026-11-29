@@ -266,7 +266,7 @@ const confirmClearHistory = () => {
             width: '100%',
             backgroundColor: '#ffffff',
             borderRadius: '24px',
-            border: '1.5px solid var(--admin-border, #e2e8f0)',
+            border: '1.5px solid var(--admin-border, #E9ECEE)',
             boxShadow: '0 20px 40px -15px rgba(0, 0, 0, 0.08)',
             padding: '48px 36px',
             textAlign: 'center',
@@ -324,7 +324,7 @@ const confirmClearHistory = () => {
             style={{
               fontSize: '28px',
               fontWeight: 800,
-              color: 'var(--admin-text-dark, #0f172a)',
+              color: 'var(--admin-text-dark, #1C252E)',
               marginBottom: '12px',
               letterSpacing: '-0.5px',
             }}
@@ -335,7 +335,7 @@ const confirmClearHistory = () => {
           <p
             style={{
               fontSize: '15px',
-              color: 'var(--admin-text-muted, #64748b)',
+              color: 'var(--admin-text-muted, #637381)',
               lineHeight: 1.6,
               maxWidth: '520px',
               margin: '0 auto 28px auto',
@@ -354,39 +354,39 @@ const confirmClearHistory = () => {
               marginBottom: '32px',
               padding: '20px',
               borderRadius: '16px',
-              backgroundColor: '#f8fafc',
-              border: '1px solid #e2e8f0',
+              backgroundColor: '#F9FAFB',
+              border: '1px solid #E9ECEE',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
               <span style={{ color: '#10b981', fontSize: '18px', fontWeight: 800 }}>✓</span>
               <div>
-                <strong style={{ fontSize: '13px', color: '#0f172a', display: 'block' }}>Real-time Kitchen Tablets</strong>
-                <span style={{ fontSize: '12px', color: '#64748b' }}>Instant WebSocket dispatch with audio chime</span>
+                <strong style={{ fontSize: '13px', color: '#1C252E', display: 'block' }}>Real-time Kitchen Tablets</strong>
+                <span style={{ fontSize: '12px', color: '#637381' }}>Instant WebSocket dispatch with audio chime</span>
               </div>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
               <span style={{ color: '#10b981', fontSize: '18px', fontWeight: 800 }}>✓</span>
               <div>
-                <strong style={{ fontSize: '13px', color: '#0f172a', display: 'block' }}>Contactless Table Ordering</strong>
-                <span style={{ fontSize: '12px', color: '#64748b' }}>Guests send orders directly from their phone</span>
+                <strong style={{ fontSize: '13px', color: '#1C252E', display: 'block' }}>Contactless Table Ordering</strong>
+                <span style={{ fontSize: '12px', color: '#637381' }}>Guests send orders directly from their phone</span>
               </div>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
               <span style={{ color: '#10b981', fontSize: '18px', fontWeight: 800 }}>✓</span>
               <div>
-                <strong style={{ fontSize: '13px', color: '#0f172a', display: 'block' }}>Per-Dish Status Progression</strong>
-                <span style={{ fontSize: '12px', color: '#64748b' }}>Preparing, Ready, Served & 60s customer undo</span>
+                <strong style={{ fontSize: '13px', color: '#1C252E', display: 'block' }}>Per-Dish Status Progression</strong>
+                <span style={{ fontSize: '12px', color: '#637381' }}>Preparing, Ready, Served & 60s customer undo</span>
               </div>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
               <span style={{ color: '#10b981', fontSize: '18px', fontWeight: 800 }}>✓</span>
               <div>
-                <strong style={{ fontSize: '13px', color: '#0f172a', display: 'block' }}>Tamper-Proof Table QR</strong>
-                <span style={{ fontSize: '12px', color: '#64748b' }}>HMAC signed dine-in dining tokens</span>
+                <strong style={{ fontSize: '13px', color: '#1C252E', display: 'block' }}>Tamper-Proof Table QR</strong>
+                <span style={{ fontSize: '12px', color: '#637381' }}>HMAC signed dine-in dining tokens</span>
               </div>
             </div>
           </div>
@@ -428,7 +428,7 @@ const confirmClearHistory = () => {
                   fontSize: '14px',
                   fontWeight: 600,
                   borderRadius: '12px',
-                  borderColor: '#cbd5e1',
+                  borderColor: '#C4CDD5',
                 }}
               >
                 Back to Menu Management
@@ -481,8 +481,8 @@ const confirmClearHistory = () => {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px',
-                color: '#64748b',
-                borderColor: '#cbd5e1',
+                color: '#637381',
+                borderColor: '#C4CDD5',
               }}
               title="Clear completed order history"
             >
@@ -698,8 +698,8 @@ const confirmClearHistory = () => {
                       title={`Remove / Clear all orders for ${groupLabel(tableLabel)}`}
                       style={{
                         background: 'none',
-                        border: '1px solid #e2e8f0',
-                        color: '#94a3b8',
+                        border: '1px solid #E9ECEE',
+                        color: '#919EAB',
                         borderRadius: '8px',
                         padding: '6px',
                         cursor: 'pointer',
@@ -714,8 +714,8 @@ const confirmClearHistory = () => {
                         (e.currentTarget as HTMLElement).style.backgroundColor = '#fee2e2';
                       }}
                       onMouseLeave={(e) => {
-                        (e.currentTarget as HTMLElement).style.color = '#94a3b8';
-                        (e.currentTarget as HTMLElement).style.borderColor = '#e2e8f0';
+                        (e.currentTarget as HTMLElement).style.color = '#919EAB';
+                        (e.currentTarget as HTMLElement).style.borderColor = '#E9ECEE';
                         (e.currentTarget as HTMLElement).style.backgroundColor = 'transparent';
                       }}
                     >

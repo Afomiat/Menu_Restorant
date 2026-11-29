@@ -293,11 +293,11 @@ export default function AdminKitchenDrawer({
               style={{
                 padding: '60px 20px',
                 textAlign: 'center',
-                border: '1px dashed #e2e8f0',
+                border: '1px dashed #E9ECEE',
                 borderRadius: '16px',
               }}
             >
-              <Sparkles size={36} color="#94a3b8" style={{ margin: '0 auto 12px' }} />
+              <Sparkles size={36} color="#919EAB" style={{ margin: '0 auto 12px' }} />
               <h3 style={{ fontSize: '17px', fontWeight: 800, margin: '0 0 6px', color: '#121417' }}>
                 {filterTab === 'new'
                   ? 'No New Pending Orders'
@@ -320,7 +320,7 @@ export default function AdminKitchenDrawer({
                 <div
                   key={tableLabel}
                   style={{
-                    border: '1px solid #e2e8f0',
+                    border: '1px solid #E9ECEE',
                     borderRadius: '16px',
                     padding: '16px 18px',
                     backgroundColor: '#ffffff',
@@ -335,7 +335,7 @@ export default function AdminKitchenDrawer({
                       justifyContent: 'space-between',
                       marginBottom: '14px',
                       paddingBottom: '10px',
-                      borderBottom: '1px solid #f1f5f9',
+                      borderBottom: '1px solid #F4F6F8',
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -351,7 +351,7 @@ export default function AdminKitchenDrawer({
                       >
                         🪑 {groupLabel(tableLabel)}
                       </span>
-                      <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
+                      <span style={{ fontSize: '12px', color: '#637381', fontWeight: 600 }}>
                         {tableOrders.length} {tableOrders.length === 1 ? 'item' : 'items'}
                       </span>
                     </div>
@@ -461,7 +461,7 @@ export default function AdminKitchenDrawer({
                                 {itemName}
                               </div>
                               {order.variant && (
-                                <div style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
+                                <div style={{ fontSize: '12px', color: '#637381', fontWeight: 600 }}>
                                   Variant: {order.variant}
                                 </div>
                               )}
@@ -469,7 +469,7 @@ export default function AdminKitchenDrawer({
                                 <span style={{ fontSize: '12px', fontWeight: 700, color: '#121417' }}>
                                   {formatPrice(itemTotal, activeCurrency)}
                                 </span>
-                                <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                                <span style={{ fontSize: '11px', color: '#919EAB' }}>
                                   <Clock size={10} style={{ display: 'inline', marginRight: '2px' }} />
                                   {formatElapsed(order.placedAt)}
                                 </span>
@@ -552,8 +552,8 @@ export default function AdminKitchenDrawer({
                                 onClick={() => handleStatusChange(order.orderId!, 'cancelled')}
                                 style={{
                                   background: 'none',
-                                  border: '1px solid #e2e8f0',
-                                  color: '#94a3b8',
+                                  border: '1px solid #E9ECEE',
+                                  color: '#919EAB',
                                   borderRadius: '8px',
                                   padding: '6px',
                                   cursor: 'pointer',

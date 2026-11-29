@@ -1,7 +1,8 @@
-import { UtensilsCrossed, Sparkles, ChefHat, X, QrCode, LogOut, Settings, LayoutGrid, Rows3, Users, Receipt, AlertTriangle, BarChart3, TrendingUp } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { UtensilsCrossed, Sparkles, ChefHat, X, QrCode, LogOut, Settings, LayoutGrid, Rows3, Users, Receipt, AlertTriangle, TrendingUp, ChevronDown } from 'lucide-react';
 import type { RestaurantMeta, StaffRole } from '../types';
 import { PLAN_INFO, hasPlan } from '../utils/plan';
-import { canManage, canUseKitchen, canViewFinance } from '../utils/roles';
+import { canManage, canUseKitchen, canViewFinance, roleLabel } from '../utils/roles';
 import { t } from '../i18n/en';
 
 type MenuDesign = NonNullable<RestaurantMeta['template']>;
@@ -33,6 +34,8 @@ interface AdminSidebarProps {
   onCloseMobile?: () => void;
   /** The signed-in staff member's role; each role only sees what it may use. Defaults to manager. */
   role?: StaffRole | null;
+  /** The signed-in staff member's name, shown with their role so it is clear whose dashboard this is */
+  fullName?: string;
 }
 
 export default function AdminSidebar({
@@ -51,10 +54,22 @@ export default function AdminSidebar({
   isMobileOpen = false,
   onCloseMobile,
   role = 'manager',
+  fullName,
 }: AdminSidebarProps) {
   const isManager = canManage(role);
   const isFinance = canViewFinance(role);
   const showKitchen = canUseKitchen(role);
+  const [closed, setClosed] = useState<string[]>(readClosedGroups);
+  const toggleGroup = (id: string) =>
+    setClosed((prev) => {
+      const next = prev.includes(id) ? prev.filter((g) => g !== id) : [...prev, id];
+      try {
+        localStorage.setItem(CLOSED_GROUPS_KEY, JSON.stringify(next));
+      } catch {
+        // Private windows may block storage; the sidebar still works, it just forgets
+      }
+      return next;
+    });
   const displayName = meta.name || 'Azai';
   // Same rule the customer menu uses: anything but 'modern' shows the classic design
   const currentDesign: MenuDesign = meta.template === 'modern' ? 'modern' : 'classic';
@@ -127,8 +142,28 @@ export default function AdminSidebar({
             </button>
           </div>
 
+          {/* Who is signed in: whose dashboard this is */}
+          {role && (
+            <div className="admin-account" aria-label={`Signed in as ${roleLabel(role)}`}>
+              <span className={`stf-avatar stf-avatar-${role}`} aria-hidden="true">
+                {(fullName || roleLabel(role))
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((w) => w[0]?.toUpperCase())
+                  .join('')}
+              </span>
+              <span className="admin-account-text">
+                <span className="admin-account-name">{fullName || roleLabel(role)}</span>
+                <span className="admin-account-role">{roleLabel(role)}</span>
+              </span>
+            </div>
+          )}
+
           {/* Clean Navigation Items pushed down with 150px gap on desktop */}
           <nav className="admin-sidebar-nav">
+            {(isManager || showKitchen) && (
+            <NavGroup id="overview" label="Overview" closed={closed} onToggle={toggleGroup} badge={activeOrdersCount + alertsCount}>
             {isManager && (
               <button
                 type="button"
@@ -228,22 +263,15 @@ export default function AdminSidebar({
               </button>
             )}
 
+            </NavGroup>
+            )}
+
             {isFinance && onSelectView && meta?.plan && hasPlan(meta.plan, 'pro') && (
-              <>
+              <NavGroup id="insights" label="Insights" closed={closed} onToggle={toggleGroup}>
                 <button
                   type="button"
-                  className={`admin-nav-item ${activeView === 'reports' ? 'active' : ''}`}
-                  onClick={() => {
-                    onSelectView('reports');
-                    if (onCloseMobile) onCloseMobile();
-                  }}
-                >
-                  <BarChart3 size={18} />
-                  <span>{t.reports.navLabel}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`admin-nav-item ${activeView === 'finance' ? 'active' : ''}`}
+                  // Finance holds the daily report too, as its second tab
+                  className={`admin-nav-item ${activeView === 'finance' || activeView === 'reports' ? 'active' : ''}`}
                   onClick={() => {
                     onSelectView('finance');
                     if (onCloseMobile) onCloseMobile();
@@ -252,9 +280,11 @@ export default function AdminSidebar({
                   <TrendingUp size={18} />
                   <span>Finance</span>
                 </button>
-              </>
+              </NavGroup>
             )}
 
+            {isManager && (
+            <NavGroup id="manage" label="Manage" closed={closed} onToggle={toggleGroup}>
             {isManager && onOpenStaff && (
               <button
                 type="button"
@@ -309,10 +339,13 @@ export default function AdminSidebar({
                 }}
               >
                 <Settings size={18} />
-                <span>Restaurant Settings</span>
+                <span>{t.settings.pageTitle}</span>
               </button>
             )}
+            </NavGroup>
+            )}
 
+            {onLogout && <div className="admin-nav-divider" />}
             {onLogout && (
               <button
                 type="button"
@@ -333,45 +366,82 @@ export default function AdminSidebar({
         {/* Bottom Promo/Status Card (GoMeal Style): about managing the menu, so managers only */}
         {isManager && (
         <div className="admin-sidebar-banner">
-          <div className="admin-sidebar-banner-decor" />
-          <div className="admin-sidebar-banner-title">
-            <Sparkles size={14} style={{ display: 'inline', marginRight: '6px' }} />
-            Menu Status: Live
-          </div>
-          <div className="admin-sidebar-banner-desc">
-            Managing <strong>/{slug}</strong> menu in real-time. Changes are automatically saved.
+          <div className="admin-banner-row">
+            <div className="admin-sidebar-banner-title" title={`Customers see /${slug}; changes save automatically`}>
+              <Sparkles size={14} style={{ display: 'inline', marginRight: '6px' }} />
+              Menu Status: Live
+            </div>
           </div>
           {isManager && onChangeDesign && (
-            <>
-              <div className="admin-design-switch-label">Menu design</div>
-              <div className="admin-design-switch" role="radiogroup" aria-label="Menu design">
-                {MENU_DESIGNS.map(({ id, label, Icon }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="radio"
-                    aria-checked={currentDesign === id}
-                    className={`admin-design-option ${currentDesign === id ? 'active' : ''}`}
-                    onClick={() => onChangeDesign(id)}
-                  >
-                    <Icon size={14} />
-                    <span>{label}</span>
-                  </button>
-                ))}
-              </div>
-            </>
+            <div className="admin-design-switch" role="radiogroup" aria-label="Menu design">
+              {MENU_DESIGNS.map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={currentDesign === id}
+                  className={`admin-design-option ${currentDesign === id ? 'active' : ''}`}
+                  onClick={() => onChangeDesign(id)}
+                >
+                  <Icon size={14} />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
           )}
-          <a
-            href={`/${slug}`}
-            target="_blank"
-            rel="noreferrer"
-            className="admin-sidebar-banner-btn"
-          >
+          <a href={`/${slug}`} target="_blank" rel="noreferrer" className="admin-sidebar-banner-btn admin-banner-view">
             View Menu
           </a>
         </div>
         )}
       </aside>
     </>
+  );
+}
+
+// Which sidebar sections are folded, remembered in this browser
+const CLOSED_GROUPS_KEY = 'admin-nav-closed';
+
+function readClosedGroups(): string[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CLOSED_GROUPS_KEY) || '[]');
+    return Array.isArray(saved) ? saved.filter((g): g is string => typeof g === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** A titled sidebar section that folds away smoothly. While folded, its title shows the items' waiting count. */
+function NavGroup({
+  id,
+  label,
+  closed,
+  onToggle,
+  badge = 0,
+  children,
+}: {
+  id: string;
+  label: string;
+  closed: string[];
+  onToggle: (id: string) => void;
+  badge?: number;
+  children: ReactNode;
+}) {
+  const open = !closed.includes(id);
+  return (
+    <div className={`admin-nav-group ${open ? '' : 'admin-nav-group-closed'}`}>
+      <button type="button" className="admin-nav-section admin-nav-toggle" aria-expanded={open} aria-controls={`admin-nav-${id}`} onClick={() => onToggle(id)}>
+        <span>{label}</span>
+        {!open && badge > 0 && (
+          <span className="admin-nav-group-badge" aria-label={`${badge} waiting`}>
+            {badge}
+          </span>
+        )}
+        <ChevronDown size={16} className="admin-nav-chev" aria-hidden="true" />
+      </button>
+      <div className="admin-nav-collapse" id={`admin-nav-${id}`} inert={!open}>
+        <div className="admin-nav-collapse-inner">{children}</div>
+      </div>
+    </div>
   );
 }

@@ -79,8 +79,8 @@ export default function AdminLoginModal({ isOpen, restaurantSlug, onSuccess, onC
           style={{
             padding: '28px 24px 20px',
             textAlign: 'center',
-            backgroundColor: '#f8fafc',
-            borderBottom: '1px solid #e2e8f0',
+            backgroundColor: '#F9FAFB',
+            borderBottom: '1px solid #E9ECEE',
           }}
         >
           <div
@@ -99,10 +99,10 @@ export default function AdminLoginModal({ isOpen, restaurantSlug, onSuccess, onC
           >
             <ChefHat size={28} />
           </div>
-          <h2 style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', margin: '0 0 4px' }}>
+          <h2 style={{ fontSize: '20px', fontWeight: 800, color: '#1C252E', margin: '0 0 4px' }}>
             Staff Dispatch Login
           </h2>
-          <p style={{ fontSize: '13px', color: '#64748b', margin: 0 }}>
+          <p style={{ fontSize: '13px', color: '#637381', margin: 0 }}>
             Sign in to access the Live Kitchen Queue & Admin Portal
           </p>
         </div>
@@ -158,7 +158,7 @@ export default function AdminLoginModal({ isOpen, restaurantSlug, onSuccess, onC
                 display: 'block',
                 fontSize: '12px',
                 fontWeight: 700,
-                color: '#334155',
+                color: '#454F5B',
                 marginBottom: '6px',
               }}
             >
@@ -172,7 +172,7 @@ export default function AdminLoginModal({ isOpen, restaurantSlug, onSuccess, onC
                   left: '12px',
                   top: '50%',
                   transform: 'translateY(-50%)',
-                  color: '#94a3b8',
+                  color: '#919EAB',
                 }}
               />
               <input
@@ -189,10 +189,10 @@ export default function AdminLoginModal({ isOpen, restaurantSlug, onSuccess, onC
                   padding: '10px 12px 10px 36px',
                   fontSize: '14px',
                   borderRadius: '10px',
-                  border: '1.5px solid #cbd5e1',
+                  border: '1.5px solid #C4CDD5',
                   outline: 'none',
                   boxSizing: 'border-box',
-                  color: '#0f172a',
+                  color: '#1C252E',
                   transition: 'border-color 0.15s ease',
                 }}
               />
@@ -206,7 +206,7 @@ export default function AdminLoginModal({ isOpen, restaurantSlug, onSuccess, onC
                 display: 'block',
                 fontSize: '12px',
                 fontWeight: 700,
-                color: '#334155',
+                color: '#454F5B',
                 marginBottom: '6px',
               }}
             >
@@ -220,7 +220,7 @@ export default function AdminLoginModal({ isOpen, restaurantSlug, onSuccess, onC
                   left: '12px',
                   top: '50%',
                   transform: 'translateY(-50%)',
-                  color: '#94a3b8',
+                  color: '#919EAB',
                 }}
               />
               <input
@@ -235,10 +235,10 @@ export default function AdminLoginModal({ isOpen, restaurantSlug, onSuccess, onC
                   padding: '10px 12px 10px 36px',
                   fontSize: '14px',
                   borderRadius: '10px',
-                  border: '1.5px solid #cbd5e1',
+                  border: '1.5px solid #C4CDD5',
                   outline: 'none',
                   boxSizing: 'border-box',
-                  color: '#0f172a',
+                  color: '#1C252E',
                   transition: 'border-color 0.15s ease',
                 }}
               />
@@ -288,7 +288,7 @@ export default function AdminLoginModal({ isOpen, restaurantSlug, onSuccess, onC
                 border: 'none',
                 fontSize: '12px',
                 fontWeight: 600,
-                color: '#64748b',
+                color: '#637381',
                 cursor: 'pointer',
               }}
             >

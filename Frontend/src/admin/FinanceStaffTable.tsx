@@ -40,7 +40,14 @@ export default function FinanceStaffTable({ waiters, currency = 'ETB' }: Finance
             <tbody>
               {list.map((w, idx) => (
                 <tr key={w.waiter_id || `unassigned-${idx}`}>
-                  <td className="fin-name">{w.waiter_name || 'Unassigned / Floor'}</td>
+                  <td className="fin-name">
+                    <span className="fin-person">
+                      <span className="bill-waiter-av" aria-hidden="true">
+                        {initials(w.waiter_name)}
+                      </span>
+                      <span>{w.waiter_name || 'Unassigned / Floor'}</span>
+                    </span>
+                  </td>
                   <td>{w.bills}</td>
                   <td className="fin-strong">{money(w.sales)}</td>
                   <td>{money(w.collected)}</td>
@@ -66,4 +73,14 @@ export default function FinanceStaffTable({ waiters, currency = 'ETB' }: Finance
       )}
     </div>
   );
+}
+
+/** "Abebe Kebede" → "AK", for the small round badge. */
+function initials(name: string): string {
+  return (name || '?')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('');
 }

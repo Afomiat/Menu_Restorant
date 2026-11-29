@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import type { ProblemReason } from '../types';
 import { reportProblem } from '../services/problemService';
 import { t } from '../i18n/en';
 import { BusyButton } from './Loading';
+import Select from './Select';
 
 const REASONS: ProblemReason[] = ['cold', 'wrong_dish', 'undercooked', 'too_slow', 'foreign_object', 'other'];
 
@@ -23,7 +24,11 @@ export default function DishProblemButton({ orderId, itemId, dishName }: DishPro
   const [sent, setSent] = useState(false);
 
   if (sent) {
-    return <span style={{ fontSize: '13px', color: '#15803d', fontWeight: 700 }}>{t.problems.sent}</span>;
+    return (
+      <span className="dpb-sent">
+        <CheckCircle2 size={14} aria-hidden="true" /> {t.problems.sent}
+      </span>
+    );
   }
 
   if (!open) {
@@ -31,7 +36,7 @@ export default function DishProblemButton({ orderId, itemId, dishName }: DishPro
       <button
         type="button"
         onClick={() => setOpen(true)}
-        style={{ background: 'none', border: 'none', color: '#b45309', cursor: 'pointer', fontSize: '13px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px', padding: 0 }}
+        className="dpb-btn"
       >
         <AlertTriangle size={14} /> {t.problems.report}
       </button>
@@ -41,7 +46,7 @@ export default function DishProblemButton({ orderId, itemId, dishName }: DishPro
   return (
     <form
       aria-label={t.problems.reportTitle(dishName)}
-      style={{ display: 'grid', gap: '6px', margin: '6px 0', padding: '8px', border: '1px solid #fde68a', borderRadius: '10px', background: '#fffbeb' }}
+      className="dpb-form"
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
@@ -57,15 +62,9 @@ export default function DishProblemButton({ orderId, itemId, dishName }: DishPro
       }}
     >
       <strong style={{ fontSize: '14px' }}>{t.problems.reportTitle(dishName)}</strong>
-      <select className="admin-input-control" aria-label={t.problems.report} value={reason} onChange={(e) => setReason(e.target.value as ProblemReason)}>
-        {REASONS.map((r) => (
-          <option key={r} value={r}>
-            {t.problems.reasons[r]}
-          </option>
-        ))}
-      </select>
+      <Select aria-label={t.problems.report} value={reason} onChange={setReason} options={REASONS.map((r) => ({ value: r, label: t.problems.reasons[r] }))} />
       <input className="admin-input-control" aria-label={t.problems.note} placeholder={t.problems.note} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
-      <div style={{ display: 'flex', gap: '6px' }}>
+      <div className="dpb-actions">
         <BusyButton type="submit" className="admin-save-pill-btn" busy={busy}>
           {t.problems.send}
         </BusyButton>
@@ -74,7 +73,7 @@ export default function DishProblemButton({ orderId, itemId, dishName }: DishPro
         </button>
       </div>
       {error && (
-        <span role="alert" style={{ color: '#dc2626', fontSize: '13px' }}>
+        <span role="alert" className="alr-error">
           {error}
         </span>
       )}

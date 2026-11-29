@@ -14,13 +14,13 @@ export default function AdminRoleHome({ role, fullName = '', onLogout }: AdminRo
   return (
     <section
       aria-label={roleLabel(role)}
-      style={{ maxWidth: '520px', margin: '80px auto', padding: '32px 24px', textAlign: 'center', background: '#ffffff', borderRadius: '20px', border: '1px solid #e2e8f0' }}
+      style={{ maxWidth: '520px', margin: '80px auto', padding: '32px 24px', textAlign: 'center', background: '#ffffff', borderRadius: '20px', border: '1px solid #E9ECEE' }}
     >
-      <h2 style={{ margin: '0 0 6px', fontSize: '22px', color: '#0f172a' }}>{t.roleHome.greeting(fullName)}</h2>
+      <h2 style={{ margin: '0 0 6px', fontSize: '22px', color: '#1C252E' }}>{t.roleHome.greeting(fullName)}</h2>
       <p style={{ margin: '0 0 18px', fontSize: '13px', fontWeight: 700, color: 'var(--admin-primary, #ff5a36)' }}>
         {t.roleHome.signedInAs(roleLabel(role))}
       </p>
-      <p style={{ margin: '0 0 24px', fontSize: '14px', color: '#475569' }}>
+      <p style={{ margin: '0 0 24px', fontSize: '14px', color: '#454F5B' }}>
         {role === 'cashier'
           ? t.roleHome.cashierComing
           : role === 'finance'

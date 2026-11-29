@@ -1,13 +1,14 @@
 import { type ReactNode, useState, useEffect } from 'react';
 import AdminPageShell from './AdminPageShell';
 import { Spinner } from './Loading';
-import { X, QrCode, Plus, Check, Copy, ExternalLink, Printer, Loader2, Download } from 'lucide-react';
+import { X, QrCode, Plus, Check, Copy, ExternalLink, Printer, Loader2, Download, ChevronRight } from 'lucide-react';
 import QRCode from 'qrcode';
 import { fetchAdminTables, createAdminTable, generateAdminTableQR, assignTableWaiter, type AdminTable } from '../services/orderService';
 import { fetchStaff } from '../services/staffService';
 import type { PlanTier, StaffMember } from '../types';
 import { hasPlan } from '../utils/plan';
 import { t as text } from '../i18n/en';
+import Select from './Select';
 import { tableLabel } from '../utils/table';
 
 interface AdminTablesModalProps {
@@ -174,11 +175,11 @@ export default function AdminTablesModal({
     win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${label} QR</title><style>
       @page { margin: 12mm; }
       body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; display: flex; justify-content: center; margin: 0; }
-      .sticker { width: 80mm; border: 1px dashed #94a3b8; border-radius: 6mm; padding: 6mm; text-align: center; }
+      .sticker { width: 80mm; border: 1px dashed #919EAB; border-radius: 6mm; padding: 6mm; text-align: center; }
       .name { font-size: 16pt; font-weight: 800; margin-bottom: 1mm; }
-      .table { font-size: 13pt; font-weight: 700; color: #334155; }
+      .table { font-size: 13pt; font-weight: 700; color: #454F5B; }
       img { width: 64mm; height: 64mm; display: block; margin: 4mm auto; }
-      .hint { font-size: 10pt; color: #475569; }
+      .hint { font-size: 10pt; color: #454F5B; }
     </style></head><body><div class="sticker">${name}<div class="table">${label}</div>
       <img src="${qrImage}" alt="QR code"><div class="hint">${escapeHtml(text.tables.stickerHint)}</div></div>
       <script>window.onload = function () { window.focus(); window.print(); };</script></body></html>`);
@@ -264,7 +265,6 @@ export default function AdminTablesModal({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
-                backgroundColor: 'var(--admin-primary)',
               }}
             >
               {isCreating ? <Loader2 size={16} className="admin-spin" /> : <Plus size={16} />}
@@ -308,13 +308,21 @@ export default function AdminTablesModal({
                       className={`tbl-item ${isSelected ? 'tbl-item-on' : ''}`}
                       aria-current={isSelected || undefined}
                     >
-                      <strong>{tableLabel(t.table_number)}</strong>
-                      {isPro && (
-                        <span className="tbl-item-waiter">
-                          {' · '}
-                          {t.assigned_waiter_id ? t.assigned_waiter_name || '?' : text.tables.noWaiterShort}
+                      {asPage && (
+                        <span className="tbl-item-icon" aria-hidden="true">
+                          <QrCode size={18} />
                         </span>
                       )}
+                      <span className="tbl-item-text">
+                        <strong>{tableLabel(t.table_number)}</strong>
+                        {isPro && (
+                          <span className={`tbl-item-waiter ${t.assigned_waiter_id ? '' : 'tbl-item-nowaiter'}`}>
+                            <span className="tbl-sep">{' · '}</span>
+                            {t.assigned_waiter_id ? t.assigned_waiter_name || '?' : text.tables.noWaiterShort}
+                          </span>
+                        )}
+                      </span>
+                      {asPage && <ChevronRight size={18} className="tbl-item-chev" aria-hidden="true" />}
                     </button>
                   );
                 })}
@@ -331,7 +339,7 @@ export default function AdminTablesModal({
               style={asPage ? undefined : {
                 borderRadius: '12px',
                 border: '1px solid var(--admin-border)',
-                backgroundColor: '#f8fafc',
+                backgroundColor: '#F9FAFB',
                 padding: '16px',
                 display: 'flex',
                 flexDirection: 'column',
@@ -340,65 +348,22 @@ export default function AdminTablesModal({
                 gap: '12px',
               }}
             >
-              {isPro && (
-                <label className="admin-input-label" style={{ width: '100%', textAlign: 'left' }}>
-                  {text.tables.waiter}
-                  <select
-                    className="admin-input-control"
-                    value={selectedTable.assigned_waiter_id || ''}
-                    disabled={waiterSaving}
-                    onChange={(e) => handleAssignWaiter(e.target.value)}
-                  >
-                    <option value="">{text.tables.noWaiter}</option>
-                    {selectedTable.assigned_waiter_id && !waiters.some((w) => w.id === selectedTable.assigned_waiter_id) && (
-                      <option value={selectedTable.assigned_waiter_id} disabled>
-                        {text.tables.turnedOff(selectedTable.assigned_waiter_name || '?')}
-                      </option>
-                    )}
-                    {waiters.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.full_name}
-                      </option>
-                    ))}
-                  </select>
-                  {waiterSaving && (
-                    <span role="status" style={{ color: 'var(--admin-text-muted)', fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                      <Spinner size={13} /> {text.tables.saving}
-                    </span>
-                  )}
-                  {waiterSaved && !waiterError && !waiterSaving && (
-                    <span role="status" style={{ color: 'var(--admin-success, #10b981)', fontSize: '13px', fontWeight: 700 }}>
-                      <Check size={12} /> {text.tables.saved}
-                    </span>
-                  )}
-                  {waiterError && (
-                    <span role="alert" style={{ color: 'var(--admin-danger)', fontSize: '13px' }}>
-                      {waiterError}
-                    </span>
-                  )}
-                </label>
-              )}
-
-              <div style={{ fontSize: asPage ? '17px' : '14px', fontWeight: 700, color: 'var(--admin-text-main)' }}>
-                QR Code for {tableLabel(selectedTable.table_number)}
+              <div className="tbl-detail-head">
+                <h2 className="tbl-detail-title" style={asPage ? undefined : { fontSize: '14px', margin: 0 }}>
+                  QR Code for {tableLabel(selectedTable.table_number)}
+                </h2>
+                {asPage && <p className="rpt-panel-hint">{text.tables.stickerHint}</p>}
               </div>
 
-              {isGeneratingQR ? (
-                <div role="status" aria-label={text.tables.makingQr} style={{ display: 'grid', justifyItems: 'center', gap: '10px' }}>
-                  <span className="sk" style={{ width: 204, height: 204, borderRadius: 12 }} />
-                  <span style={{ fontSize: '13px', color: 'var(--admin-text-muted)' }}>{text.tables.makingQr}</span>
-                </div>
-              ) : qrUrl ? (
-                <>
-                  <div
-                    style={{
-                      background: '#ffffff',
-                      padding: '12px',
-                      borderRadius: '12px',
-                      boxShadow: '0 4px 12px rgba(0,0,0,0.06)',
-                      display: 'inline-block',
-                    }}
-                  >
+
+              <div className="tbl-detail-body">
+                {isGeneratingQR ? (
+                  <div role="status" aria-label={text.tables.makingQr} style={{ display: 'grid', justifyItems: 'center', gap: '10px' }}>
+                    <span className="sk" style={{ width: 204, height: 204, borderRadius: 12 }} />
+                    <span style={{ fontSize: '13px', color: 'var(--admin-text-muted)' }}>{text.tables.makingQr}</span>
+                  </div>
+                ) : qrUrl ? (
+                  <div className="tbl-qr-frame">
                     {qrImage ? (
                       <img
                         src={qrImage}
@@ -413,57 +378,95 @@ export default function AdminTablesModal({
                       </div>
                     )}
                   </div>
+                ) : null}
 
-                  <div style={{ fontSize: '13px', color: 'var(--admin-text-muted)', wordBreak: 'break-all', maxWidth: '100%', padding: '0 8px' }}>
-                    {qrUrl}
-                  </div>
+                <div className="tbl-side">
+                  {isPro && (
+                    <label className="admin-input-label tbl-waiter">
+                      {text.tables.waiter}
+                      <Select
+                        value={selectedTable.assigned_waiter_id || ''}
+                        disabled={waiterSaving}
+                        onChange={(id) => handleAssignWaiter(id)}
+                        options={[
+                          { value: '', label: text.tables.noWaiter },
+                          // A waiter who was turned off still shows, but cannot be picked again
+                          ...(selectedTable.assigned_waiter_id && !waiters.some((w) => w.id === selectedTable.assigned_waiter_id)
+                            ? [{ value: selectedTable.assigned_waiter_id, label: text.tables.turnedOff(selectedTable.assigned_waiter_name || '?'), disabled: true }]
+                            : []),
+                          ...waiters.map((w) => ({ value: w.id, label: w.full_name })),
+                        ]}
+                      />
+                      {waiterSaving && (
+                        <span role="status" style={{ color: 'var(--admin-text-muted)', fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <Spinner size={13} /> {text.tables.saving}
+                        </span>
+                      )}
+                      {waiterSaved && !waiterError && !waiterSaving && (
+                        <span role="status" style={{ color: 'var(--admin-success, #10b981)', fontSize: '13px', fontWeight: 700 }}>
+                          <Check size={12} /> {text.tables.saved}
+                        </span>
+                      )}
+                      {waiterError && (
+                        <span role="alert" style={{ color: 'var(--admin-danger)', fontSize: '13px' }}>
+                          {waiterError}
+                        </span>
+                      )}
+                    </label>
+                  )}
 
-                  <div className="tbl-qr-actions" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
-                    <button
-                      type="button"
-                      className="admin-sec-pill-btn"
-                      onClick={handleCopyLink}
-                      style={{ height: '40px', fontSize: '14px', padding: '0 14px', display: 'flex', alignItems: 'center', gap: '6px' }}
-                    >
-                      {copied ? <Check size={14} color="var(--admin-success, #10b981)" /> : <Copy size={14} />}
-                      {copied ? 'Copied Link!' : 'Copy Dine-In Link'}
-                    </button>
+                  {qrUrl && !isGeneratingQR && (
+                    <>
+                      <div className="tbl-link">
+                        <span className="tbl-link-label">{text.tables.link}</span>
+                        <span className="tbl-link-url">{qrUrl}</span>
+                      </div>
+                      <div className="tbl-qr-actions">
+                        {qrImage && (
+                          <a
+                            className="admin-save-pill-btn tbl-primary"
+                            href={qrImage}
+                            download={qrFileName(selectedTable)}
+                            style={{ height: '40px', fontSize: '14px', padding: '0 14px', display: 'flex', alignItems: 'center', gap: '6px', textDecoration: 'none' }}
+                          >
+                            <Download size={14} />
+                            {text.tables.downloadQr}
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          className="admin-sec-pill-btn"
+                          onClick={handlePrintSticker}
+                          disabled={!qrImage}
+                          style={{ height: '40px', fontSize: '14px', padding: '0 14px', display: 'flex', alignItems: 'center', gap: '6px' }}
+                        >
+                          <Printer size={14} />
+                          {text.tables.printSticker}
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-sec-pill-btn"
+                          onClick={handleCopyLink}
+                          style={{ height: '40px', fontSize: '14px', padding: '0 14px', display: 'flex', alignItems: 'center', gap: '6px' }}
+                        >
+                          {copied ? <Check size={14} color="var(--admin-success, #10b981)" /> : <Copy size={14} />}
+                          {copied ? 'Copied Link!' : 'Copy Dine-In Link'}
+                        </button>
 
-                    <button
-                      type="button"
-                      className="admin-sec-pill-btn"
-                      onClick={() => window.open(qrUrl, '_blank')}
-                      style={{ height: '40px', fontSize: '14px', padding: '0 14px', display: 'flex', alignItems: 'center', gap: '6px' }}
-                    >
-                      <ExternalLink size={14} />
-                      Test Link
-                    </button>
-
-                    {qrImage && (
-                      <a
-                        className="admin-sec-pill-btn"
-                        href={qrImage}
-                        download={qrFileName(selectedTable)}
-                        style={{ height: '40px', fontSize: '14px', padding: '0 14px', display: 'flex', alignItems: 'center', gap: '6px', textDecoration: 'none' }}
-                      >
-                        <Download size={14} />
-                        {text.tables.downloadQr}
-                      </a>
-                    )}
-
-                    <button
-                      type="button"
-                      className="admin-sec-pill-btn"
-                      onClick={handlePrintSticker}
-                      disabled={!qrImage}
-                      style={{ height: '40px', fontSize: '14px', padding: '0 14px', display: 'flex', alignItems: 'center', gap: '6px' }}
-                    >
-                      <Printer size={14} />
-                      {text.tables.printSticker}
-                    </button>
-                  </div>
-                </>
-              ) : null}
+                        <button
+                          type="button"
+                          className="admin-sec-pill-btn"
+                          onClick={() => window.open(qrUrl, '_blank')}
+                          style={{ height: '40px', fontSize: '14px', padding: '0 14px', display: 'flex', alignItems: 'center', gap: '6px' }}
+                        >
+                          <ExternalLink size={14} />
+                          Test Link
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
             </div>
           )}
         </div>

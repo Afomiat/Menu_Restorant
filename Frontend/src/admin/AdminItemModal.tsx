@@ -3,6 +3,7 @@ import { X, Check, Image as ImageIcon, UploadCloud, Link as LinkIcon, Trash2, Sp
 import type { MenuItem, Category } from '../types';
 import { uploadImageToCloudinary } from '../services/uploadService';
 import { t as text } from '../i18n/en';
+import Select from './Select';
 import { parsePrepMinutes } from '../utils/kitchenTimer';
 import { DISH_PLACEHOLDER } from '../utils/images';
 
@@ -224,19 +225,14 @@ export default function AdminItemModal({
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
               <div>
                 <label className="admin-input-label">Category *</label>
-                <select
-                  className="admin-input-control"
+                <Select
+                  aria-label="Category"
                   value={formData.categoryId || categories[0]?.id || ''}
-                  onChange={(e) => setFormData({ ...formData, categoryId: e.target.value })}
-                >
-                  {categories
+                  onChange={(categoryId) => setFormData({ ...formData, categoryId })}
+                  options={categories
                     .filter((cat) => cat.id.toLowerCase() !== 'all' && cat.name.toLowerCase() !== 'all')
-                    .map((cat) => (
-                      <option key={cat.id} value={cat.id}>
-                        {cat.name}
-                      </option>
-                    ))}
-                </select>
+                    .map((cat) => ({ value: cat.id, label: cat.name }))}
+                />
               </div>
 
               <div>
@@ -426,7 +422,7 @@ export default function AdminItemModal({
                       overflow: 'hidden',
                       flexShrink: 0,
                       border: '1px solid var(--admin-border)',
-                      background: '#f8fafc',
+                      background: '#F9FAFB',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -481,7 +477,7 @@ export default function AdminItemModal({
                     setFormData({ ...formData, prepMinutes: e.target.value === '' ? null : Number(e.target.value) })
                   }
                 />
-                <p style={{ fontSize: '12px', color: '#64748b', margin: '4px 0 0' }}>{text.dish.prepHint(defaultPrepMinutes)}</p>
+                <p style={{ fontSize: '12px', color: '#637381', margin: '4px 0 0' }}>{text.dish.prepHint(defaultPrepMinutes)}</p>
               </div>
             )}
 

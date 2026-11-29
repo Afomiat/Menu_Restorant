@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { DoorOpen, MinusCircle, RotateCcw } from 'lucide-react';
+import { BadgeCheck, Clock, DoorOpen, MinusCircle, RotateCcw, TrendingDown, Wallet } from 'lucide-react';
+import KpiCard, { type KpiAccent } from './KpiCard';
 import type { DailyReport, PaymentMethod } from '../types';
 import { fetchDailyReport } from '../services/problemService';
 import { formatPrice } from '../utils/currency';
@@ -9,15 +10,16 @@ import { SkeletonBlocks } from './Loading';
 
 // One colour per way of paying, used in the bar and its legend
 const METHOD_COLORS: Record<PaymentMethod, string> = {
-  cash: '#16a34a',
-  telebirr: '#2563eb',
-  cbe_birr_bank: '#7c3aed',
+  cash: '#22C55E',
+  telebirr: '#00B8D9',
+  cbe_birr_bank: '#8E33FF',
 };
 
 const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 
 /** The manager's daily report (Pro): the day's money, each waiter, losses, kitchen times and open bills. */
-export default function ReportsScreen({ currency = 'ETB' }: { currency?: string }) {
+/** embedded: inside the Finance page, whose tabs carry the title, so only the day picker shows here */
+export default function ReportsScreen({ currency = 'ETB', embedded = false }: { currency?: string; embedded?: boolean }) {
   const [date, setDate] = useState(todayInEthiopia());
   const [report, setReport] = useState<DailyReport | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,11 +52,13 @@ export default function ReportsScreen({ currency = 'ETB' }: { currency?: string 
 
   return (
     <section className="admin-kitchen-page-view" aria-label={t.reports.title}>
-      <div className="rpt-header">
-        <div>
-          <h1 className="admin-top-title" style={{ margin: 0 }}>{t.reports.title}</h1>
-          <p className="rpt-subtitle">{t.reports.subtitle}</p>
-        </div>
+      <div className={`rpt-header ${embedded ? 'rpt-header-embedded' : ''}`}>
+        {!embedded && (
+          <div>
+            <h1 className="admin-top-title" style={{ margin: 0 }}>{t.reports.title}</h1>
+            <p className="rpt-subtitle">{t.reports.subtitle}</p>
+          </div>
+        )}
         <div className="rpt-date">
           {date !== today && (
             <button type="button" className="admin-sec-pill-btn" onClick={() => setDate(today)}>
@@ -68,7 +72,7 @@ export default function ReportsScreen({ currency = 'ETB' }: { currency?: string 
         </div>
       </div>
 
-      {error && <p role="status" style={{ color: '#dc2626', fontSize: '13px', margin: 0 }}>{error}</p>}
+      {error && <p role="status" className="fin-error">{error}</p>}
 
       {loading ? (
         <SkeletonBlocks
@@ -95,14 +99,16 @@ function ReportBody({ report, money }: { report: DailyReport; money: (v: number)
     <>
       {/* The day at a glance */}
       <div className="rpt-kpis" role="region" aria-label={t.reports.summary}>
-        <Kpi label={t.reports.collected} value={money(report.sales_total)} hint={t.reports.payments(payments)} />
-        <Kpi label={t.reports.confirmed} value={money(confirmed)} hint={t.reports.confirmedShare(percent(confirmed, report.sales_total))} />
-        <Kpi label={t.reports.notConfirmed} value={money(notConfirmed)} hint={t.reports.notConfirmedHint} tone={notConfirmed > 0 ? 'warn' : undefined} />
+        <Kpi label={t.reports.collected} value={money(report.sales_total)} hint={t.reports.payments(payments)} icon={<Wallet size={22} />} accent="info" />
+        <Kpi label={t.reports.confirmed} value={money(confirmed)} hint={t.reports.confirmedShare(percent(confirmed, report.sales_total))} icon={<BadgeCheck size={22} />} accent="success" />
+        <Kpi label={t.reports.notConfirmed} value={money(notConfirmed)} hint={t.reports.notConfirmedHint} tone={notConfirmed > 0 ? 'warn' : undefined} icon={<Clock size={22} />} accent="warning" />
         <Kpi
           label={t.reports.lost}
           value={money(lost)}
           hint={t.reports.lostHint(report.walkouts.length, report.removed_dishes.length)}
           tone={lost > 0 ? 'bad' : undefined}
+          icon={<TrendingDown size={22} />}
+          accent="error"
         />
       </div>
 
@@ -149,6 +155,9 @@ function ReportBody({ report, money }: { report: DailyReport; money: (v: number)
                 <li key={w.waiter_id || 'none'} className="rpt-waiter">
                   <div className="rpt-row">
                     <span className="rpt-row-main">
+                      <span className="bill-waiter-av" aria-hidden="true">
+                        {initials(w.waiter_name)}
+                      </span>
                       <strong>{w.waiter_name || t.reports.noWaiter}</strong>
                       <span className="rpt-muted">{t.reports.waiterLine(w.bills, money(w.sales))}</span>
                     </span>
@@ -178,7 +187,7 @@ function ReportBody({ report, money }: { report: DailyReport; money: (v: number)
         ) : (
           <>
             {report.walkouts.length > 0 && (
-              <LossGroup title={t.reports.walkouts} icon={<DoorOpen size={16} />} count={report.walkouts.length} subtotal={`−${money(walkoutLoss)}`}>
+              <LossGroup title={t.reports.walkouts} icon={<DoorOpen size={18} />} count={report.walkouts.length} subtotal={`−${money(walkoutLoss)}`}>
                 {report.walkouts.map((w) => (
                   <li key={w.bill_id} className="rpt-row rpt-loss">
                     <span className="rpt-row-main rpt-stack">
@@ -194,7 +203,7 @@ function ReportBody({ report, money }: { report: DailyReport; money: (v: number)
               </LossGroup>
             )}
             {report.removed_dishes.length > 0 && (
-              <LossGroup title={t.reports.removed} icon={<MinusCircle size={16} />} count={report.removed_dishes.length} subtotal={`−${money(removedLoss)}`}>
+              <LossGroup title={t.reports.removed} icon={<MinusCircle size={18} />} count={report.removed_dishes.length} subtotal={`−${money(removedLoss)}`}>
                 {report.removed_dishes.map((p) => (
                   <li key={p.id} className="rpt-row rpt-loss">
                     <span className="rpt-row-main rpt-stack">
@@ -212,7 +221,7 @@ function ReportBody({ report, money }: { report: DailyReport; money: (v: number)
               </LossGroup>
             )}
             {report.remade_dishes && report.remade_dishes.length > 0 && (
-              <LossGroup title={t.reports.remade} icon={<RotateCcw size={16} />} count={report.remade_dishes.length} tone="warn">
+              <LossGroup title={t.reports.remade} icon={<RotateCcw size={18} />} count={report.remade_dishes.length} tone="warn">
                 {report.remade_dishes.map((p) => (
                   <li key={p.id} className="rpt-row rpt-loss rpt-loss-warn">
                     <span className="rpt-row-main rpt-stack">
@@ -278,12 +287,12 @@ function ReportBody({ report, money }: { report: DailyReport; money: (v: number)
         {report.open_bills.length === 0 ? (
           <Empty />
         ) : (
-          <ul className="rpt-rows">
+          <ul className="rpt-rows rpt-lined">
             {report.open_bills.map((b) => (
               <li key={b.bill_id} className="rpt-row">
                 <span className="rpt-row-main">
                   <strong>{t.kitchen.table(b.table_number)}</strong>
-                  <span className={`rpt-chip ${b.status === 'bill_requested' ? 'rpt-chip-warn' : ''}`}>{t.bills.status[b.status]}</span>
+                  <span className={`bill-status bill-status-${b.status}`}>{t.bills.status[b.status]}</span>
                   <span className="rpt-muted">{b.waiter_name || t.reports.noWaiter}</span>
                 </span>
                 {/* A collected bill owes nothing: its money is waiting for the cashier */}
@@ -300,14 +309,8 @@ function ReportBody({ report, money }: { report: DailyReport; money: (v: number)
   );
 }
 
-function Kpi({ label, value, hint, tone }: { label: string; value: string; hint: string; tone?: 'warn' | 'bad' }) {
-  return (
-    <div className={`rpt-kpi ${tone ? `rpt-kpi-${tone}` : ''}`}>
-      <span className="rpt-kpi-label">{label}</span>
-      <strong className="rpt-kpi-value">{value}</strong>
-      <span className="rpt-kpi-hint">{hint}</span>
-    </div>
-  );
+function Kpi(props: { label: string; value: string; hint: string; tone?: 'warn' | 'bad'; icon: ReactNode; accent: KpiAccent }) {
+  return <KpiCard {...props} />;
 }
 
 function Panel({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
@@ -339,16 +342,29 @@ function LossGroup({
     <div className="rpt-group">
       <div className="rpt-group-head">
         <h3 className={`rpt-group-title rpt-group-${tone}`}>
-          {icon} {title}
+          <span className={`rpt-group-icon rpt-group-icon-${tone}`} aria-hidden="true">
+            {icon}
+          </span>
+          {title}
           <span className="rpt-count">{count}</span>
         </h3>
         {subtotal && <strong className="rpt-bad">{subtotal}</strong>}
       </div>
-      <ul className="rpt-rows rpt-loss-list">{children}</ul>
+      <ul className="rpt-rows rpt-loss-list rpt-lined">{children}</ul>
     </div>
   );
 }
 
 function Empty() {
   return <p className="rpt-empty">{t.reports.nothing}</p>;
+}
+
+/** "Abebe Kebede" → "AK", for the small round badge. */
+function initials(name: string): string {
+  return (name || '?')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('');
 }

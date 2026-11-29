@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { optionLabels, pickOption } from './selectTestUtils';
 import type { Bill, BillStatus } from '../types';
 
 const svc = {
@@ -122,7 +123,7 @@ describe('BillCard for a waiter', () => {
     expect((within(form).getByLabelText('Amount') as HTMLInputElement).value).toBe('670');
     expect(within(form).queryByLabelText('Transaction reference')).toBeNull();
 
-    fireEvent.change(within(form).getByLabelText('Paid by'), { target: { value: 'telebirr' } });
+    pickOption(within(form).getByLabelText('Paid by'), 'Telebirr');
     fireEvent.change(within(form).getByLabelText('Transaction reference'), { target: { value: 'TX123' } });
     fireEvent.submit(form);
 
@@ -161,11 +162,10 @@ describe('BillCard for a waiter', () => {
     render(<BillCard bill={bill('b1', 'open')} role="waiter" onChanged={vi.fn()} />);
 
     fireEvent.click(screen.getByText('Hand over'));
-    const select = screen.getByLabelText('Hand to') as HTMLSelectElement;
-    await waitFor(() => expect(select.options.length).toBe(3));
-    expect(Array.from(select.options).map((o) => o.textContent)).toEqual(['Hand to', 'Bereket (Waiter)', 'Hana (Manager)']);
+    const select = screen.getByLabelText('Hand to');
+    await waitFor(() => expect(optionLabels(select)).toEqual(['Hand to', 'Bereket (Waiter)', 'Hana (Manager)']));
 
-    fireEvent.change(select, { target: { value: 'w2' } });
+    pickOption(select, 'Bereket (Waiter)');
     fireEvent.submit(screen.getByRole('form', { name: 'Hand over' }));
     await waitFor(() => expect(svc.handoverBill).toHaveBeenCalledWith('b1', 'w2'));
   });

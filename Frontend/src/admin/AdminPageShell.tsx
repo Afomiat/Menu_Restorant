@@ -16,7 +16,7 @@ export default function AdminPageShell({ title, subtitle, maxWidth = 960, bare =
     <section className="admin-kitchen-page-view" aria-label={title}>
       <div>
         <h1 className="admin-top-title" style={{ margin: 0 }}>{title}</h1>
-        {subtitle && <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#64748b' }}>{subtitle}</p>}
+        {subtitle && <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#637381' }}>{subtitle}</p>}
       </div>
       {bare ? (
         <div style={{ maxWidth: `${maxWidth}px`, width: '100%', display: 'grid', gap: '16px' }}>{children}</div>
