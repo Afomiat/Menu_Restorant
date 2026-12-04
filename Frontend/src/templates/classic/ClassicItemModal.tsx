@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Plus, Minus, Check, Flame, Star, ShieldAlert } from 'lucide-react';
+import { X, Plus, Minus, Check, Flame, Star, ShieldAlert, Clock } from 'lucide-react';
 import type { MenuItem } from '../../types';
 import { formatPrice } from '../../utils/currency';
 import { useItemModalLogic } from '../../hooks/useItemModalLogic';
@@ -269,6 +269,24 @@ export default function ClassicItemModal({
 
           {/* Tag Pills Row (matches Screenshot 2) */}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+            {item.prepMinutes ? (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '5px 12px',
+                  borderRadius: '999px',
+                  backgroundColor: 'rgba(255, 255, 255, 0.05)',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  color: 'var(--text-primary)',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                }}
+              >
+                <Clock size={12} color="var(--accent-gold)" /> {item.prepMinutes} min prep
+              </span>
+            ) : null}
             {item.weightLabel && (
               <span
                 style={{

@@ -28,11 +28,12 @@ export class MenuServiceError extends Error {
 function mapBackendToRestaurantMenu(data: BackendFullMenuResponse['data']): RestaurantMenu {
   const tenant = data.tenant;
   const rawTheme = tenant.theme_config || {};
-  const primaryColor = String(rawTheme.primaryColor || rawTheme.primary || '#F59E0B');
+  const primaryColor = String(rawTheme.primaryColor || rawTheme.primary || '#FF5C60');
+  const rawSecondary = rawTheme.secondaryColor || rawTheme.secondary;
 
   const theme: RestaurantTheme = {
     primary: primaryColor,
-    secondary: rawTheme.secondary ? String(rawTheme.secondary) : undefined,
+    secondary: rawSecondary ? String(rawSecondary) : undefined,
     primaryLight: rawTheme.primaryLight ? String(rawTheme.primaryLight) : undefined,
     background: rawTheme.background ? String(rawTheme.background) : undefined,
     surface: rawTheme.surface ? String(rawTheme.surface) : undefined,

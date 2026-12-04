@@ -8,6 +8,7 @@ import {
   fetchStaffPerformance,
   fetchTopDishes,
   downloadFinanceCSV,
+  type TrendGroupBy,
 } from '../services/financeService';
 import { todayInEthiopia } from '../utils/kitchenTimer';
 import { BusyButton, SkeletonBlocks } from './Loading';
@@ -44,7 +45,7 @@ export default function FinanceDashboard({ currency = 'ETB', embedded = false }:
   const firstOfMonth = `${today.slice(0, 7)}-01`;
 
   const [range, setRange] = useState<DateRange>({ from: firstOfMonth, to: today });
-  const [groupBy, setGroupBy] = useState<'day' | 'week'>('day');
+  const [groupBy, setGroupBy] = useState<TrendGroupBy>('day');
 
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [trend, setTrend] = useState<{ key: string; points: TrendPoint[] | null } | null>(null);

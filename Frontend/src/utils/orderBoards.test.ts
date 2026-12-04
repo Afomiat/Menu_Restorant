@@ -34,6 +34,20 @@ describe('groupTickets', () => {
     expect(tickets[0].startedAt).toBe(2500);
   });
 
+  it('can include served orders when requested and ranks them after ready', () => {
+    const tickets = groupTickets(
+      [
+        row('served', 'Shiro', 'complete', { placedAt: 1000 }),
+        row('ready', 'Tibs', 'ready', { placedAt: 2000 }),
+        row('gone', 'Buna', 'cancelled', { placedAt: 500 }),
+      ],
+      15,
+      { includeServed: true }
+    );
+
+    expect(tickets.map((tk) => tk.orderId)).toEqual(['ready', 'served']);
+  });
+
   it('uses the default prep time for orders without a target', () => {
     expect(groupTickets([row('a', 'Tibs', 'not_started')], 12)[0].targetMinutes).toBe(12);
   });

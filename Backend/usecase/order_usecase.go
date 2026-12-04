@@ -139,7 +139,7 @@ func (u *orderUsecase) PlaceOrder(ctx context.Context, input domain.CreateOrderI
 
 	// 4. SECURITY & FINANCIAL CHECK: Server-side price calculation & stock verification
 	var totalAmount float64
-	// The order's cooking target is its slowest dish
+	// The order's cooking target is the sum of all ordered dishes' prep times
 	defaultPrep := tenant.Settings.WithDefaults().DefaultPrepMinutes
 	targetMinutes := 0
 	orderItems := make([]domain.OrderItem, len(input.Items))
@@ -186,9 +186,7 @@ func (u *orderUsecase) PlaceOrder(ctx context.Context, input domain.CreateOrderI
 		if dbItem.PrepMinutes != nil {
 			prep = *dbItem.PrepMinutes
 		}
-		if prep > targetMinutes {
-			targetMinutes = prep
-		}
+		targetMinutes += prep * int(itemInput.Quantity)
 
 		// Use the server-side price (never trust client-supplied unit_price)
 		realUnitPrice := dbItem.Price
@@ -267,6 +265,8 @@ func (u *orderUsecase) PlaceOrder(ctx context.Context, input domain.CreateOrderI
 		UpdatedAt:            now,
 		Items:                orderItems,
 		TargetMinutes:        targetMinutes,
+		WaiterID:             table.AssignedWaiterID,
+		WaiterName:           table.AssignedWaiterName,
 	}
 
 	// 6. Persist atomically
@@ -310,6 +310,7 @@ func (u *orderUsecase) UpdateKitchenStatus(ctx context.Context, actor domain.Act
 	if u.tableRepo != nil {
 		if table, err := u.tableRepo.GetByNumber(ctx, tenantID, order.TableNumber); err == nil && table != nil {
 			order.WaiterID = table.AssignedWaiterID
+			order.WaiterName = table.AssignedWaiterName
 		}
 	}
 	return order, nil

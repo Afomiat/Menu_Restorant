@@ -42,8 +42,8 @@ function getCategoryIcon(name: string) {
   }
   if (lower.includes('special') || lower.includes('chef') || lower.includes('feature')) {
     return {
-      icon: <Sparkles size={24} color="#d97706" />,
-      bg: '#fef3c7',
+      icon: <Sparkles size={24} color="var(--admin-secondary)" />,
+      bg: 'var(--admin-secondary-light)',
     };
   }
   if (lower.includes('starter') || lower.includes('appetizer')) {
@@ -54,68 +54,68 @@ function getCategoryIcon(name: string) {
   }
   if (lower.includes('main') || lower.includes('entree') || lower.includes('grill') || lower.includes('steak') || lower.includes('beef') || lower.includes('meat')) {
     return {
-      icon: <Beef size={24} color="#be123c" />,
-      bg: '#ffe4e6',
+      icon: <Beef size={24} color="var(--admin-primary)" />,
+      bg: 'var(--admin-primary-light)',
     };
   }
   if (lower.includes('side') || lower.includes('soup') || lower.includes('fries')) {
     return {
-      icon: <Soup size={24} color="#4f46e5" />,
-      bg: '#e0e7ff',
+      icon: <Soup size={24} color="#5B7A82" />,
+      bg: '#EBF1F3',
     };
   }
   if (lower.includes('dessert') || lower.includes('cake') || lower.includes('sweet') || lower.includes('pastry') || lower.includes('panna')) {
     return {
-      icon: <Cake size={24} color="#db2777" />,
-      bg: '#fce7f3',
+      icon: <Cake size={24} color="var(--admin-primary)" />,
+      bg: 'var(--admin-primary-light)',
     };
   }
   if (lower.includes('drink') || lower.includes('beverage') || lower.includes('juice') || lower.includes('bar') || lower.includes('cocktail') || lower.includes('wine')) {
     return {
-      icon: <CupSoda size={24} color="#0284c7" />,
-      bg: '#e0f2fe',
+      icon: <CupSoda size={24} color="#5B7A82" />,
+      bg: '#EBF1F3',
     };
   }
   if (lower.includes('fruit')) {
     return {
-      icon: <Apple size={24} color="#65a30d" />,
-      bg: '#ecfccb',
+      icon: <Apple size={24} color="#15803d" />,
+      bg: '#dcfce7',
     };
   }
   if (lower.includes('snack') || lower.includes('biscuit') || lower.includes('croissant') || lower.includes('bread')) {
     return {
-      icon: <Croissant size={24} color="#b45309" />,
-      bg: '#fef3c7',
+      icon: <Croissant size={24} color="var(--admin-secondary)" />,
+      bg: 'var(--admin-secondary-light)',
     };
   }
   if (lower.includes('burger') || lower.includes('sandwich')) {
     return {
-      icon: <Sandwich size={24} color="#d97706" />,
-      bg: '#fef3c7',
+      icon: <Sandwich size={24} color="var(--admin-secondary)" />,
+      bg: 'var(--admin-secondary-light)',
     };
   }
   if (lower.includes('pizza')) {
     return {
-      icon: <Pizza size={24} color="#ea580c" />,
-      bg: '#ffedd5',
+      icon: <Pizza size={24} color="var(--admin-secondary)" />,
+      bg: 'var(--admin-secondary-light)',
     };
   }
   if (lower.includes('coffee') || lower.includes('cafe') || lower.includes('espresso') || lower.includes('tea')) {
     return {
-      icon: <Coffee size={24} color="#78350f" />,
-      bg: '#fef3c7',
+      icon: <Coffee size={24} color="var(--admin-secondary)" />,
+      bg: 'var(--admin-secondary-light)',
     };
   }
   if (lower.includes('chicken') || lower.includes('wing') || lower.includes('poultry')) {
     return {
-      icon: <Drumstick size={24} color="#c2410c" />,
-      bg: '#ffedd5',
+      icon: <Drumstick size={24} color="var(--admin-secondary)" />,
+      bg: 'var(--admin-secondary-light)',
     };
   }
   if (lower.includes('fish') || lower.includes('seafood') || lower.includes('salmon') || lower.includes('prawn')) {
     return {
-      icon: <Fish size={24} color="#0891b2" />,
-      bg: '#cffafe',
+      icon: <Fish size={24} color="#5B7A82" />,
+      bg: '#EBF1F3',
     };
   }
   if (lower.includes('salad') || lower.includes('vegan') || lower.includes('green')) {
@@ -127,8 +127,8 @@ function getCategoryIcon(name: string) {
 
   // Fallback for Food or other general categories
   return {
-    icon: <Utensils size={24} color="#ea580c" />,
-    bg: '#fff7ed',
+    icon: <Utensils size={24} color="var(--admin-secondary)" />,
+    bg: 'var(--admin-secondary-light)',
   };
 }
 

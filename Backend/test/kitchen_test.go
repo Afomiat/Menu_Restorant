@@ -144,14 +144,17 @@ func (m *itemsMenuRepo) GetItemByID(ctx context.Context, tenantID, itemID uuid.U
 	return nil, errors.New("not found")
 }
 
-func TestOrder_TargetIsTheSlowestDish(t *testing.T) {
+func TestOrder_TargetIsSumOfAllDishes(t *testing.T) {
 	tenantID := uuid.New()
 	qrSecret := "test-secret-key-32-chars-abcdef"
 	tibs := &domain.MenuItem{ID: uuid.New(), TenantID: tenantID, Name: "Tibs", Price: 450, IsAvailable: true, PrepMinutes: intPtr(25)}
 	shiro := &domain.MenuItem{ID: uuid.New(), TenantID: tenantID, Name: "Shiro", Price: 220, IsAvailable: true, PrepMinutes: intPtr(10)}
 	buna := &domain.MenuItem{ID: uuid.New(), TenantID: tenantID, Name: "Buna", Price: 60, IsAvailable: true}
 
-	place := func(settings domain.TenantSettings, dishes ...*domain.MenuItem) int {
+	placeWithQuantities := func(settings domain.TenantSettings, dishes ...struct {
+		item *domain.MenuItem
+		qty  int32
+	}) int {
 		orderRepo := &mockOrderRepo{}
 		uc := usecase.NewOrderUsecase(
 			orderRepo,
@@ -162,7 +165,7 @@ func TestOrder_TargetIsTheSlowestDish(t *testing.T) {
 		)
 		input := domain.CreateOrderInput{TenantID: tenantID, TableNumber: "5", TableToken: security.GenerateTableToken(tenantID.String(), "5", qrSecret)}
 		for _, d := range dishes {
-			input.Items = append(input.Items, domain.CreateOrderItemInput{MenuItemID: d.ID, ItemName: d.Name, Quantity: 1})
+			input.Items = append(input.Items, domain.CreateOrderItemInput{MenuItemID: d.item.ID, ItemName: d.item.Name, Quantity: d.qty})
 		}
 		order, err := uc.PlaceOrder(context.Background(), input)
 		if err != nil {
@@ -173,18 +176,40 @@ func TestOrder_TargetIsTheSlowestDish(t *testing.T) {
 		}
 		return order.TargetMinutes
 	}
+	place := func(settings domain.TenantSettings, dishes ...*domain.MenuItem) int {
+		pairs := make([]struct {
+			item *domain.MenuItem
+			qty  int32
+		}, len(dishes))
+		for i, d := range dishes {
+			pairs[i] = struct {
+				item *domain.MenuItem
+				qty  int32
+			}{item: d, qty: 1}
+		}
+		return placeWithQuantities(settings, pairs...)
+	}
 
-	if got := place(domain.DefaultTenantSettings, tibs, shiro); got != 25 {
-		t.Errorf("Tibs 25 + Shiro 10: expected 25, got %d", got)
+	if got := place(domain.DefaultTenantSettings, tibs, shiro); got != 35 {
+		t.Errorf("Tibs 25 + Shiro 10: expected 35, got %d", got)
 	}
-	if got := place(domain.DefaultTenantSettings, shiro, buna); got != 15 {
-		t.Errorf("Shiro 10 + Buna (default 15): expected 15, got %d", got)
+	if got := place(domain.DefaultTenantSettings, shiro, buna); got != 25 {
+		t.Errorf("Shiro 10 + Buna (default 15): expected 25, got %d", got)
 	}
-	if got := place(domain.TenantSettings{DefaultPrepMinutes: 5}, shiro, buna); got != 10 {
-		t.Errorf("with a 5 minute default: expected 10, got %d", got)
+	if got := place(domain.TenantSettings{DefaultPrepMinutes: 5}, shiro, buna); got != 15 {
+		t.Errorf("Shiro 10 + Buna (5 min default): expected 15, got %d", got)
 	}
 	if got := place(domain.TenantSettings{}, buna); got != 15 {
 		t.Errorf("unset settings use the 15 minute default, got %d", got)
+	}
+	if got := placeWithQuantities(domain.DefaultTenantSettings, struct {
+		item *domain.MenuItem
+		qty  int32
+	}{item: shiro, qty: 2}, struct {
+		item *domain.MenuItem
+		qty  int32
+	}{item: tibs, qty: 1}); got != 45 {
+		t.Errorf("2x Shiro (10) + 1x Tibs (25): expected 45, got %d", got)
 	}
 }
 
@@ -193,7 +218,7 @@ func TestOrder_TargetIsTheSlowestDish(t *testing.T) {
 func TestCanSetOrderStatus(t *testing.T) {
 	all := []domain.OrderStatus{domain.StatusNotStarted, domain.StatusPreparing, domain.StatusReady, domain.StatusDelivered, domain.StatusCancelled}
 	allowed := map[domain.Role][]domain.OrderStatus{
-		domain.RoleManager:    all,
+		domain.RoleManager:    {},
 		domain.RoleSuperAdmin: all,
 		domain.RoleChef:       {domain.StatusNotStarted, domain.StatusPreparing, domain.StatusReady, domain.StatusCancelled},
 		domain.RoleWaiter:     {domain.StatusDelivered},
@@ -232,8 +257,21 @@ func TestOrderUsecase_UpdateKitchenStatus(t *testing.T) {
 	if _, err := uc.UpdateKitchenStatus(context.Background(), waiter, tenantID, uuid.New(), domain.StatusPreparing); !errors.Is(err, domain.ErrStatusNotAllowed) {
 		t.Fatalf("a waiter must not start cooking, got %v", err)
 	}
+	manager := domain.Actor{ID: uuid.New(), Role: domain.RoleManager}
+	if _, err := uc.UpdateKitchenStatus(context.Background(), manager, tenantID, uuid.New(), domain.StatusPreparing); !errors.Is(err, domain.ErrStatusNotAllowed) {
+		t.Fatalf("a manager must not start cooking, got %v", err)
+	}
+	if _, err := uc.UpdateKitchenStatus(context.Background(), manager, tenantID, uuid.New(), domain.StatusCancelled); !errors.Is(err, domain.ErrStatusNotAllowed) {
+		t.Fatalf("a manager must not cancel a kitchen order, got %v", err)
+	}
 	if len(orderRepo.statusCalls) != 1 {
 		t.Fatal("a refused step must not reach the database")
+	}
+	if _, err := uc.UpdateKitchenStatus(context.Background(), manager, tenantID, uuid.New(), domain.StatusDelivered); !errors.Is(err, domain.ErrStatusNotAllowed) {
+		t.Fatalf("a manager must not mark food served (waitress only), got %v", err)
+	}
+	if _, err := uc.UpdateKitchenStatus(context.Background(), waiter, tenantID, uuid.New(), domain.StatusDelivered); err != nil {
+		t.Fatalf("a waiter must be able to mark food served, got %v", err)
 	}
 }
 

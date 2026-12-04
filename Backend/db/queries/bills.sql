@@ -16,10 +16,12 @@ SELECT b.id, b.tenant_id, b.table_id, b.table_number, b.waiter_id, b.status,
        b.requested_at, b.collected_by, b.collected_at, b.confirmed_by, b.confirmed_at,
        b.created_at, b.closed_at,
        COALESCE(w.full_name, '')::text AS waiter_name,
+       COALESCE(c.full_name, '')::text AS cashier_name,
        COALESCE((SELECT SUM(o.total_amount) FROM orders o WHERE o.bill_id = b.id AND o.status <> 'cancelled'), 0)::numeric AS total_amount,
        COALESCE((SELECT SUM(p.amount) FROM bill_payments p WHERE p.bill_id = b.id), 0)::numeric AS amount_paid
 FROM bills b
 LEFT JOIN users w ON w.id = b.waiter_id
+LEFT JOIN users c ON c.id = b.confirmed_by
 WHERE b.tenant_id = sqlc.arg('tenant_id')
   AND (sqlc.narg('waiter_id')::uuid IS NULL OR b.waiter_id = sqlc.narg('waiter_id')::uuid)
   AND (sqlc.narg('bill_id')::uuid IS NULL OR b.id = sqlc.narg('bill_id')::uuid)

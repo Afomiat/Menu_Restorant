@@ -3,4 +3,5 @@
 .env.local
 *.dump
 bin/
+uploads/
 "@ | Set-Content -Encoding ascii .gitignore

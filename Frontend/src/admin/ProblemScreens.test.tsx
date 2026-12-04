@@ -60,6 +60,10 @@ const walkout = (id: string): Walkout => ({
   waiter_name: 'Bereket',
   marked_by_name: 'Bereket',
   walkout_at: '',
+  items: [
+    { item_name: 'Shiro', quantity: 2, unit_price: 220 },
+    { item_name: 'Fresh Juice', quantity: 1, unit_price: 160 },
+  ],
   decision: null,
   note: '',
   decided_by_name: '',
@@ -106,11 +110,17 @@ describe('DecisionsScreen', () => {
     render(<DecisionsScreen refreshSignal={0} />);
 
     const card = await screen.findByTestId('problem-p1');
-    expect(card.textContent).toContain('Table 5: 1× Tibs');
+    expect(within(card).getByText('T5')).toBeTruthy();
+    expect(card.textContent).toContain('1× Tibs');
     expect(card.textContent).toContain('Undercooked');
     expect(card.textContent).toContain('“pink inside”');
-    expect(card.textContent).toContain('Readied by Tigist · served by Abebe · reported by Abebe');
+    expect(within(card).getByText('Chef')).toBeTruthy();
+    expect(within(card).getByText('Tigist')).toBeTruthy();
+    expect(within(card).getByText('Waiter', { selector: '.kb-time-label' })).toBeTruthy();
+    expect(within(card).getByText('Reported by')).toBeTruthy();
+    expect(within(card).getAllByText('Abebe')).toHaveLength(2);
 
+    fireEvent.click(within(card).getByRole('button', { name: 'Problem actions' }));
     fireEvent.click(within(card).getByLabelText('Remove from bill'));
     fireEvent.click(within(within(card).getByRole('radiogroup', { name: 'Who was at fault' })).getByLabelText('Kitchen'));
     fireEvent.submit(card);
@@ -146,12 +156,20 @@ describe('DecisionsScreen', () => {
     render(<DecisionsScreen refreshSignal={0} currency="ETB" />);
 
     const card = await screen.findByTestId('walkout-b7');
-    expect(card.textContent).toContain('Table 7 left without paying');
-    expect(card.textContent).toContain('waiter Bereket');
+    expect(within(card).getByText('T7')).toBeTruthy();
+    expect(within(card).queryByText('Table 7')).toBeNull();
+    expect(within(card).getByText('2× Shiro')).toBeTruthy();
+    expect(within(card).getByText('440 ETB')).toBeTruthy();
+    expect(within(card).getByText('1× Fresh Juice')).toBeTruthy();
+    expect(within(card).getByText('160 ETB')).toBeTruthy();
+    expect(within(card).getByText('Unpaid')).toBeTruthy();
+    expect(within(card).getByText('600 ETB')).toBeTruthy();
+    expect(within(card).getAllByText('Bereket')).toHaveLength(2);
 
-    fireEvent.change(within(card).getByLabelText('Note (optional)'), { target: { value: 'first time' } });
+    // Open 3-dots menu, then pick a decision
+    fireEvent.click(within(card).getByRole('button', { name: 'Walkout actions' }));
     fireEvent.click(within(card).getByText('Restaurant takes the loss'));
-    await waitFor(() => expect(svc.decideWalkout).toHaveBeenCalledWith('b7', 'restaurant_loss', 'first time'));
+    await waitFor(() => expect(svc.decideWalkout).toHaveBeenCalledWith('b7', 'restaurant_loss', ''));
   });
 
   it('explains plainly when a paid bill cannot lose a dish', async () => {
@@ -160,6 +178,7 @@ describe('DecisionsScreen', () => {
     render(<DecisionsScreen refreshSignal={0} />);
 
     const card = await screen.findByTestId('problem-p1');
+    fireEvent.click(within(card).getByRole('button', { name: 'Problem actions' }));
     fireEvent.click(within(card).getByLabelText('Remove from bill'));
     fireEvent.click(within(within(card).getByRole('radiogroup', { name: 'Who was at fault' })).getByLabelText('No one'));
     fireEvent.submit(card);
@@ -173,6 +192,8 @@ describe('DecisionsScreen', () => {
     render(<DecisionsScreen refreshSignal={0} />);
 
     const card = await screen.findByTestId('problem-p1');
+    expect(within(card).queryByRole('radiogroup')).toBeNull();
+    fireEvent.click(within(card).getByRole('button', { name: 'Problem actions' }));
     const decide = within(card).getByRole('button', { name: 'Decide' }) as HTMLButtonElement;
     expect(within(card).getAllByRole('radio').some((r) => (r as HTMLInputElement).checked)).toBe(false);
     expect(decide.disabled).toBe(true);
@@ -182,6 +203,10 @@ describe('DecisionsScreen', () => {
     fireEvent.click(within(within(card).getByRole('radiogroup', { name: 'Who was at fault' })).getByLabelText('Waiter'));
     expect(decide.disabled).toBe(false);
     expect(svc.decideProblem).not.toHaveBeenCalled();
+
+    // Outside click closes the 3-dots menu
+    fireEvent.mouseDown(document.body);
+    expect(within(card).queryByRole('radiogroup')).toBeNull();
   });
 
   it('shows when the dish was started, readied, served and reported', async () => {
@@ -191,9 +216,13 @@ describe('DecisionsScreen', () => {
     });
     render(<DecisionsScreen refreshSignal={0} />);
 
-    const times = within(await screen.findByTestId('problem-p1')).getByTestId('problem-times').textContent || '';
-    expect(times).toMatch(/^Started .+ · ready .+ · served — · reported .+$/);
-    expect(times).not.toContain('Started —');
+    const timesEl = within(await screen.findByTestId('problem-p1')).getByTestId('problem-times');
+    expect(within(timesEl).getByText('Started')).toBeTruthy();
+    expect(within(timesEl).getByText('Ready')).toBeTruthy();
+    expect(within(timesEl).getByText('Served')).toBeTruthy();
+    expect(within(timesEl).getByText('Reported')).toBeTruthy();
+    expect(within(timesEl).getByText('—')).toBeTruthy();
+    expect(timesEl.textContent).not.toContain('Started—');
   });
 
   it('lists dishes past their prep time and bills unpaid too long, and reports the count', async () => {
@@ -213,15 +242,36 @@ describe('DecisionsScreen', () => {
       bill('slow-confirm', { status: 'collected', amount_paid: 500, amount_owed: 0, collected_at: new Date(NOW - 16 * 60_000).toISOString() }),
     ]);
     const onLoaded = vi.fn();
-    render(<DecisionsScreen refreshSignal={0} currency="ETB" kitchenOrders={[cooking('late', 17), cooking('fine', 5)]} onLoaded={onLoaded} now={NOW} />);
+    const onOpenLateDish = vi.fn();
+    const onOpenUnpaidBill = vi.fn();
+    render(
+      <DecisionsScreen
+        refreshSignal={0}
+        currency="ETB"
+        kitchenOrders={[cooking('late', 17), cooking('fine', 5)]}
+        onLoaded={onLoaded}
+        onOpenLateDish={onOpenLateDish}
+        onOpenUnpaidBill={onOpenUnpaidBill}
+        now={NOW}
+      />,
+    );
 
     const late = await screen.findByRole('region', { name: 'Late dishes' });
-    expect(late.textContent).toContain('Table 4: cooking for 17 min (target 15 min)');
+    const lateRow = within(late).getByTestId('late-late');
+    expect(lateRow.textContent).not.toContain('cooking for');
+    expect(lateRow.textContent).toContain('T4');
+    expect(lateRow.textContent).toContain('2× Tibs');
+    expect(lateRow.textContent).toContain('2 min over');
     expect(screen.queryByTestId('late-fine')).toBeNull();
+    fireEvent.click(within(lateRow).getByRole('button'));
+    expect(onOpenLateDish).toHaveBeenCalledWith('4', 'late');
     const unpaid = await screen.findByRole('region', { name: 'Unpaid bills' });
-    await waitFor(() => expect(unpaid.textContent).toContain('Table 8 asked for the bill 25 min ago'));
-    expect(unpaid.textContent).toContain('collected 16 min ago, not confirmed by the cashier');
+    await waitFor(() => expect(unpaid.textContent).toContain('Asked 25m ago'));
+    expect(unpaid.textContent).not.toContain('Table 8');
+    expect(unpaid.textContent).toContain('Collected 16m ago · Not confirmed');
     expect(screen.queryByTestId('unpaid-new-ask')).toBeNull();
+    fireEvent.click(within(within(unpaid).getByTestId('unpaid-old-ask')).getByRole('button'));
+    expect(onOpenUnpaidBill).toHaveBeenCalledWith('old-ask', '8');
     await waitFor(() => expect(onLoaded).toHaveBeenCalledWith({ problems: [problem('p1')], walkouts: [walkout('b7')] }));
   });
 });

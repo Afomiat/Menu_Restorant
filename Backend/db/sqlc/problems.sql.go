@@ -349,6 +349,50 @@ func (q *Queries) ListPushSubscriptions(ctx context.Context, arg ListPushSubscri
 	return items, nil
 }
 
+const listWalkoutItems = `-- name: ListWalkoutItems :many
+SELECT o.bill_id, oi.item_name, oi.quantity,
+       (oi.unit_price + COALESCE((SELECT SUM(m.price_applied) FROM order_item_modifiers m WHERE m.order_item_id = oi.id), 0))::numeric AS unit_price
+FROM order_items oi
+JOIN orders o ON o.id = oi.order_id
+WHERE o.bill_id = ANY($1::uuid[])
+  AND o.status <> 'cancelled'
+  AND oi.removed_at IS NULL
+ORDER BY o.created_at, oi.id
+`
+
+type ListWalkoutItemsRow struct {
+	BillID    pgtype.UUID    `json:"bill_id"`
+	ItemName  string         `json:"item_name"`
+	Quantity  int32          `json:"quantity"`
+	UnitPrice pgtype.Numeric `json:"unit_price"`
+}
+
+// Dishes on the listed walkout bills (excluding cancelled orders and removed items)
+func (q *Queries) ListWalkoutItems(ctx context.Context, billIds []pgtype.UUID) ([]ListWalkoutItemsRow, error) {
+	rows, err := q.db.Query(ctx, listWalkoutItems, billIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWalkoutItemsRow{}
+	for rows.Next() {
+		var i ListWalkoutItemsRow
+		if err := rows.Scan(
+			&i.BillID,
+			&i.ItemName,
+			&i.Quantity,
+			&i.UnitPrice,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWalkouts = `-- name: ListWalkouts :many
 SELECT b.id, b.table_number, b.walkout_at, b.walkout_amount, b.walkout_decision, b.walkout_note, b.walkout_decided_at,
        COALESCE(w.full_name, '')::text AS waiter_name, b.waiter_id,

@@ -44,9 +44,11 @@ func (q *Queries) CreateTable(ctx context.Context, arg CreateTableParams) (Resta
 }
 
 const getTableByNumber = `-- name: GetTableByNumber :one
-SELECT id, tenant_id, table_number, qr_secret, is_active, assigned_waiter_id
-FROM restaurant_tables
-WHERE tenant_id = $1 AND table_number = $2 AND is_active = TRUE
+SELECT t.id, t.tenant_id, t.table_number, t.qr_secret, t.is_active, t.assigned_waiter_id,
+       COALESCE(u.full_name, '')::text AS assigned_waiter_name
+FROM restaurant_tables t
+LEFT JOIN users u ON u.id = t.assigned_waiter_id
+WHERE t.tenant_id = $1 AND t.table_number = $2 AND t.is_active = TRUE
 LIMIT 1
 `
 
@@ -55,9 +57,19 @@ type GetTableByNumberParams struct {
 	TableNumber string      `json:"table_number"`
 }
 
-func (q *Queries) GetTableByNumber(ctx context.Context, arg GetTableByNumberParams) (RestaurantTable, error) {
+type GetTableByNumberRow struct {
+	ID                 pgtype.UUID `json:"id"`
+	TenantID           pgtype.UUID `json:"tenant_id"`
+	TableNumber        string      `json:"table_number"`
+	QrSecret           string      `json:"qr_secret"`
+	IsActive           bool        `json:"is_active"`
+	AssignedWaiterID   pgtype.UUID `json:"assigned_waiter_id"`
+	AssignedWaiterName string      `json:"assigned_waiter_name"`
+}
+
+func (q *Queries) GetTableByNumber(ctx context.Context, arg GetTableByNumberParams) (GetTableByNumberRow, error) {
 	row := q.db.QueryRow(ctx, getTableByNumber, arg.TenantID, arg.TableNumber)
-	var i RestaurantTable
+	var i GetTableByNumberRow
 	err := row.Scan(
 		&i.ID,
 		&i.TenantID,
@@ -65,6 +77,7 @@ func (q *Queries) GetTableByNumber(ctx context.Context, arg GetTableByNumberPara
 		&i.QrSecret,
 		&i.IsActive,
 		&i.AssignedWaiterID,
+		&i.AssignedWaiterName,
 	)
 	return i, err
 }

@@ -41,8 +41,47 @@ func (r *financeRepository) Summary(ctx context.Context, tenantID uuid.UUID, fro
 }
 
 func (r *financeRepository) Trend(ctx context.Context, tenantID uuid.UUID, from, to time.Time, groupBy string) ([]domain.TrendPoint, error) {
-	if groupBy == "week" {
+	switch groupBy {
+	case "week":
 		rows, err := r.q.FinanceTrendWeekly(ctx, sqlc.FinanceTrendWeeklyParams{
+			TenantID: converter.UUIDToPg(tenantID),
+			From:     converter.TimeToPg(from),
+			To:       converter.TimeToPg(to),
+		})
+		if err != nil {
+			return nil, err
+		}
+		points := make([]domain.TrendPoint, len(rows))
+		for i, row := range rows {
+			points[i] = domain.TrendPoint{
+				Period:      row.Period,
+				Revenue:     converter.NumericToFloat(row.Revenue),
+				Collected:   converter.NumericToFloat(row.Collected),
+				WalkoutLoss: converter.NumericToFloat(row.WalkoutLoss),
+			}
+		}
+		return points, nil
+	case "month":
+		rows, err := r.q.FinanceTrendMonthly(ctx, sqlc.FinanceTrendMonthlyParams{
+			TenantID: converter.UUIDToPg(tenantID),
+			From:     converter.TimeToPg(from),
+			To:       converter.TimeToPg(to),
+		})
+		if err != nil {
+			return nil, err
+		}
+		points := make([]domain.TrendPoint, len(rows))
+		for i, row := range rows {
+			points[i] = domain.TrendPoint{
+				Period:      row.Period,
+				Revenue:     converter.NumericToFloat(row.Revenue),
+				Collected:   converter.NumericToFloat(row.Collected),
+				WalkoutLoss: converter.NumericToFloat(row.WalkoutLoss),
+			}
+		}
+		return points, nil
+	case "year":
+		rows, err := r.q.FinanceTrendYearly(ctx, sqlc.FinanceTrendYearlyParams{
 			TenantID: converter.UUIDToPg(tenantID),
 			From:     converter.TimeToPg(from),
 			To:       converter.TimeToPg(to),

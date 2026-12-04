@@ -91,6 +91,17 @@ WHERE b.tenant_id = sqlc.arg('tenant_id') AND b.status = 'walkout'
   AND b.walkout_at < sqlc.arg('until')::timestamptz
 ORDER BY b.walkout_at;
 
+-- name: ListWalkoutItems :many
+-- Dishes on the listed walkout bills (excluding cancelled orders and removed items)
+SELECT o.bill_id, oi.item_name, oi.quantity,
+       (oi.unit_price + COALESCE((SELECT SUM(m.price_applied) FROM order_item_modifiers m WHERE m.order_item_id = oi.id), 0))::numeric AS unit_price
+FROM order_items oi
+JOIN orders o ON o.id = oi.order_id
+WHERE o.bill_id = ANY(sqlc.arg('bill_ids')::uuid[])
+  AND o.status <> 'cancelled'
+  AND oi.removed_at IS NULL
+ORDER BY o.created_at, oi.id;
+
 -- name: UpsertPushSubscription :exec
 INSERT INTO push_subscriptions (tenant_id, user_id, endpoint, p256dh, auth)
 VALUES ($1, $2, $3, $4, $5)

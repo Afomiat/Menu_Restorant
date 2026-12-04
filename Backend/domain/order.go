@@ -51,7 +51,7 @@ type Order struct {
 	UpdatedAt            time.Time   `json:"updated_at"`
 	Items                []OrderItem `json:"items"`
 
-	// TargetMinutes is the order's cooking target: its slowest dish, fixed when it was placed
+	// TargetMinutes is the order's cooking target: sum of all dishes' prep times, fixed when it was placed
 	TargetMinutes int        `json:"target_minutes"`
 	StartedAt     *time.Time `json:"started_at"`
 	StartedBy     *uuid.UUID `json:"started_by"`
@@ -61,6 +61,8 @@ type Order struct {
 	ServedBy      *uuid.UUID `json:"served_by"`
 	// WaiterID is the waiter of the order's table when the order was changed (nil: none assigned)
 	WaiterID *uuid.UUID `json:"waiter_id,omitempty"`
+	// WaiterName is the assigned waiter/waitress for the table or bill
+	WaiterName string `json:"waiter_name,omitempty"`
 	// BillID is the Pro bill the order is on
 	BillID *uuid.UUID `json:"bill_id,omitempty"`
 	// RemakeOf is the order this one cooks again after a problem; the kitchen shows remakes first
@@ -75,11 +77,11 @@ type Actor struct {
 
 var ErrStatusNotAllowed = errors.New("your role cannot move an order to this status")
 
-// CanSetOrderStatus says which role moves an order to which status: chefs cook, waiters serve,
-// managers (and the Azai team) can do everything
+// CanSetOrderStatus says which role moves an order to which status: chefs cook,
+// waiters mark ready food served, and the Azai team can do everything. Managers only supervise.
 func CanSetOrderStatus(role Role, status OrderStatus) bool {
 	switch role {
-	case RoleManager, RoleSuperAdmin:
+	case RoleSuperAdmin:
 		return true
 	case RoleChef:
 		return status == StatusNotStarted || status == StatusPreparing || status == StatusReady || status == StatusCancelled

@@ -189,6 +189,8 @@ func (r *problemRepository) ListWalkouts(ctx context.Context, tenantID uuid.UUID
 		return nil, err
 	}
 	walkouts := make([]domain.Walkout, len(rows))
+	ids := make([]pgtype.UUID, len(rows))
+	index := make(map[uuid.UUID]int, len(rows))
 	for i, row := range rows {
 		w := domain.Walkout{
 			BillID:      converter.PgToUUID(row.ID),
@@ -198,6 +200,7 @@ func (r *problemRepository) ListWalkouts(ctx context.Context, tenantID uuid.UUID
 			WaiterName:  row.WaiterName,
 			MarkedBy:    row.MarkedByName,
 			At:          converter.PgToTime(row.WalkoutAt),
+			Items:       []domain.WalkoutItem{},
 			Note:        row.WalkoutNote,
 			DecidedBy:   row.DecidedByName,
 			DecidedAt:   converter.PgToTimePtr(row.WalkoutDecidedAt),
@@ -207,6 +210,25 @@ func (r *problemRepository) ListWalkouts(ctx context.Context, tenantID uuid.UUID
 			w.Decision = &d
 		}
 		walkouts[i] = w
+		ids[i] = row.ID
+		index[w.BillID] = i
+	}
+	if len(ids) == 0 {
+		return walkouts, nil
+	}
+	items, err := r.q.ListWalkoutItems(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range items {
+		billID := converter.PgToUUID(it.BillID)
+		if idx, ok := index[billID]; ok {
+			walkouts[idx].Items = append(walkouts[idx].Items, domain.WalkoutItem{
+				ItemName:  it.ItemName,
+				Quantity:  int(it.Quantity),
+				UnitPrice: converter.NumericToFloat(it.UnitPrice),
+			})
+		}
 	}
 	return walkouts, nil
 }

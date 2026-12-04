@@ -16,7 +16,6 @@ import {
   fetchMyShift,
   handoverBill,
   moveBill,
-  requestBill,
   startShift,
 } from './billService';
 
@@ -28,7 +27,6 @@ beforeEach(() => {
 describe('billService', () => {
   it('calls the bill endpoints with the right bodies', async () => {
     await fetchBills();
-    await requestBill('b1');
     await collectBill('b1', { amount: 670, method: 'telebirr', reference: 'TX1' });
     await confirmBill('b1');
     await moveBill('b1', '6');
@@ -37,7 +35,6 @@ describe('billService', () => {
 
     expect(get.mock.calls.map((c) => c[0])).toEqual(['/admin/bills', '/admin/colleagues']);
     expect(post.mock.calls).toEqual([
-      ['/admin/bills/b1/request'],
       ['/admin/bills/b1/collect', { amount: 670, method: 'telebirr', reference: 'TX1' }],
       ['/admin/bills/b1/confirm'],
       ['/admin/bills/b1/move', { table_number: '6' }],

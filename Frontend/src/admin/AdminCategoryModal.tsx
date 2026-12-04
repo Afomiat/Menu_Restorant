@@ -82,7 +82,7 @@ export default function AdminCategoryModal({
         >
           <div className="admin-modal-header">
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <FolderTree size={20} color="var(--admin-primary)" />
+              <FolderTree size={20} color="var(--admin-secondary)" />
               <h3 className="admin-modal-title">Manage Categories</h3>
             </div>
             <button
@@ -115,7 +115,7 @@ export default function AdminCategoryModal({
                   <button
                     type="submit"
                     className="admin-save-pill-btn"
-                    style={{ whiteSpace: 'nowrap', backgroundColor: 'var(--admin-primary)' }}
+                    style={{ whiteSpace: 'nowrap' }}
                   >
                     <Plus size={16} />
                     Add

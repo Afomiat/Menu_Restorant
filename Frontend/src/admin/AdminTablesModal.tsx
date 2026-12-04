@@ -21,6 +21,8 @@ interface AdminTablesModalProps {
   restaurantName?: string;
   /** Shown as its own dashboard page instead of a dialog. */
   asPage?: boolean;
+  /** Omit the inner page title when the dashboard top bar already shows it. */
+  hideTitle?: boolean;
 }
 
 const escapeHtml = (value: string) =>
@@ -33,6 +35,7 @@ export default function AdminTablesModal({
   plan = 'basic',
   restaurantName,
   asPage = false,
+  hideTitle = false,
 }: AdminTablesModalProps) {
   const isPro = hasPlan(plan, 'pro');
   const [waiters, setWaiters] = useState<StaffMember[]>([]);
@@ -196,7 +199,7 @@ export default function AdminTablesModal({
 
   const frame = (content: ReactNode) =>
     asPage ? (
-      <AdminPageShell title="Tables & QR Codes" subtitle={text.tables.pageSubtitle} maxWidth={1100} bare>
+      <AdminPageShell title="Tables & QR Codes" subtitle={text.tables.pageSubtitle} hideTitle={hideTitle} maxWidth={1100} bare>
         {content}
       </AdminPageShell>
     ) : (
@@ -211,7 +214,7 @@ export default function AdminTablesModal({
           {/* Modal Header */}
           <div className="admin-modal-header">
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <QrCode size={20} color="var(--admin-primary)" />
+              <QrCode size={20} color="var(--admin-secondary)" />
               <h3 className="admin-modal-title">Dining Tables & QR Codes</h3>
             </div>
             <button

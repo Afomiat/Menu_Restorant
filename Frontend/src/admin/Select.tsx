@@ -32,7 +32,7 @@ export default function Select<T extends string>({ value, options, onChange, dis
   const listRef = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const [place, setPlace] = useState<{ left: number; top: number; width: number; up: boolean; primary: string } | null>(null);
+  const [place, setPlace] = useState<{ left: number; top: number; width: number; up: boolean; primary: string; secondary: string } | null>(null);
   const current = options.find((o) => o.value === value);
 
   const updatePlace = useCallback(() => {
@@ -41,9 +41,11 @@ export default function Select<T extends string>({ value, options, onChange, dis
     const r = el.getBoundingClientRect();
     const below = window.innerHeight - r.bottom;
     const up = below < Math.min(LIST_MAX, options.length * 44 + 12) + 12 && r.top > below;
-    // The list floats outside the page, so it takes the restaurant's colour from its button
-    const primary = getComputedStyle(el).getPropertyValue('--admin-primary').trim();
-    setPlace({ left: r.left, top: up ? r.top - 6 : r.bottom + 6, width: r.width, up, primary });
+    // The list floats outside the page, so it takes the restaurant's colours from its button
+    const computed = getComputedStyle(el);
+    const primary = computed.getPropertyValue('--admin-primary').trim();
+    const secondary = computed.getPropertyValue('--admin-secondary').trim();
+    setPlace({ left: r.left, top: up ? r.top - 6 : r.bottom + 6, width: r.width, up, primary, secondary });
   }, [options.length]);
 
   const openList = () => {
@@ -176,6 +178,7 @@ export default function Select<T extends string>({ value, options, onChange, dis
               minWidth: place.width,
               maxHeight: LIST_MAX,
               ...(place.primary ? ({ '--admin-primary': place.primary } as CSSProperties) : {}),
+              ...(place.secondary ? ({ '--admin-secondary': place.secondary } as CSSProperties) : {}),
             }}
           >
             {options.map((o, i) => (

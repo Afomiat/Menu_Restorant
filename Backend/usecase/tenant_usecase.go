@@ -51,7 +51,21 @@ func (u *tenantUsecase) UpdatePlan(ctx context.Context, actorID, id uuid.UUID, p
 }
 
 func (u *tenantUsecase) UpdateTheme(ctx context.Context, id uuid.UUID, themeConfig map[string]interface{}) (*domain.Tenant, error) {
-	return u.tenantRepo.UpdateTheme(ctx, id, themeConfig)
+	existing, err := u.tenantRepo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	merged := make(map[string]interface{}, len(themeConfig)+1)
+	for k, v := range themeConfig {
+		if k == "template" {
+			continue
+		}
+		merged[k] = v
+	}
+	if tpl, ok := existing.ThemeConfig["template"]; ok {
+		merged["template"] = tpl
+	}
+	return u.tenantRepo.UpdateTheme(ctx, id, merged)
 }
 
 func (u *tenantUsecase) VerifyPlanAccess(ctx context.Context, tenantID uuid.UUID, min domain.PlanTier) (bool, error) {

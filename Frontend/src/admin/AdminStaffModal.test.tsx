@@ -40,6 +40,11 @@ function renderModal(plan: 'basic' | 'plus' | 'pro' = 'pro', onToast = vi.fn()) 
   return onToast;
 }
 
+function openAddForm() {
+  fireEvent.click(screen.getByRole('button', { name: 'Add staff' }));
+  return screen.getByRole('form', { name: 'Add staff member' });
+}
+
 describe('AdminStaffModal', () => {
   it('explains that staff accounts need Pro and loads nothing', () => {
     renderModal('plus');
@@ -66,14 +71,24 @@ describe('AdminStaffModal', () => {
     expect((within(own).getByText('Turn off') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('adds a staff member', async () => {
+  it('keeps the add form out of sight until Add staff is pressed', async () => {
+    renderModal();
+    await screen.findByTestId('staff-row-02');
+
+    expect(screen.queryByRole('form', { name: 'Add staff member' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add staff' }));
+    expect(screen.getByRole('dialog', { name: 'Add staff member' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText('Full name'));
+  });
+
+  it('adds a staff member and closes the dialog', async () => {
     const tigist = member('04', 'Tigist Worku', 'chef');
     createStaff.mockResolvedValueOnce(tigist);
     const onToast = renderModal();
     await screen.findByTestId('staff-row-02');
 
-    const form = screen.getByRole('form', { name: 'Add staff member' });
-    fireEvent.change(within(form).getByLabelText('Full name'), { target: { value: 'Tigist Worku' } });
+    const form = openAddForm();
+    fireEvent.change(within(form).getByLabelText('Full name'), { target: { value: ' Tigist Worku ' } });
     fireEvent.change(within(form).getByLabelText('Phone number'), { target: { value: '0911 000 004' } });
     fireEvent.change(within(form).getByLabelText('Password'), { target: { value: 'pass123' } });
     pickOption(within(form).getByLabelText('Role'), 'Chef');
@@ -88,20 +103,39 @@ describe('AdminStaffModal', () => {
       role: 'chef',
     });
     expect(onToast).toHaveBeenCalledWith('Tigist Worku was added');
+    expect(screen.queryByRole('dialog', { name: 'Add staff member' })).toBeNull();
   });
 
-  it('shows the reason when adding fails', async () => {
+  it('shows the reason when adding fails and keeps what was typed', async () => {
     createStaff.mockRejectedValueOnce(new Error('another staff member already uses this phone number'));
     renderModal();
     await screen.findByTestId('staff-row-02');
 
-    const form = screen.getByRole('form', { name: 'Add staff member' });
+    const form = openAddForm();
     fireEvent.change(within(form).getByLabelText('Full name'), { target: { value: 'Copy' } });
     fireEvent.change(within(form).getByLabelText('Phone number'), { target: { value: '0911000002' } });
     fireEvent.change(within(form).getByLabelText('Password'), { target: { value: 'pass123' } });
     fireEvent.submit(form);
 
-    expect(await screen.findByText('another staff member already uses this phone number')).toBeTruthy();
+    expect(await within(form).findByText('another staff member already uses this phone number')).toBeTruthy();
+    expect((within(form).getByLabelText('Full name') as HTMLInputElement).value).toBe('Copy');
+    expect(screen.getByRole('dialog', { name: 'Add staff member' })).toBeTruthy();
+  });
+
+  it('closes the add dialog with Cancel or Escape and starts empty next time', async () => {
+    renderModal();
+    await screen.findByTestId('staff-row-02');
+
+    let form = openAddForm();
+    fireEvent.change(within(form).getByLabelText('Full name'), { target: { value: 'Draft' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Add staff member' })).toBeNull();
+
+    form = openAddForm();
+    expect((within(form).getByLabelText('Full name') as HTMLInputElement).value).toBe('');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Add staff member' })).toBeNull();
+    expect(createStaff).not.toHaveBeenCalled();
   });
 
   it('changes a role and turns a staff member off', async () => {
@@ -193,7 +227,7 @@ describe('AdminStaffModal', () => {
 });
 
 describe('Staff page', () => {
-  it('sums up the team by role, with turned-off accounts', async () => {
+  it('filters staff with the left tabs and omits the Team heading and summary', async () => {
     fetchStaff.mockResolvedValue([
       member('01', 'Hana Alemu', 'manager'),
       member('02', 'Abebe Kebede', 'waiter'),
@@ -203,10 +237,16 @@ describe('Staff page', () => {
     ]);
     render(<AdminStaffModal asPage isOpen onClose={vi.fn()} plan="pro" currentUserId="01" />);
 
-    expect(await screen.findByText('5 staff · 1 manager · 2 waiters · 1 chef · 1 turned off')).toBeTruthy();
-    // Each person gets an initials badge
-    expect(screen.getByTestId('staff-row-02').textContent).toContain('AK');
+    expect((await screen.findByTestId('staff-row-02')).textContent).toContain('AK');
+    expect(screen.queryByText('Team')).toBeNull();
+    expect(screen.queryByText(/5 staff/)).toBeNull();
     expect(screen.getByRole('region', { name: 'Team' })).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add staff' })).toBeTruthy();
+
+    const showGroup = within(screen.getByRole('group', { name: 'Show' }));
+    fireEvent.click(showGroup.getByRole('button', { name: /Turned off/ }));
+    expect(screen.queryByTestId('staff-row-02')).toBeNull();
+    expect(screen.getByTestId('staff-row-05')).toBeTruthy();
   });
 });

@@ -20,7 +20,10 @@ func SecurityHeadersMiddleware() gin.HandlerFunc {
 // MaxBodySizeMiddleware limits the maximum request body size to prevent memory exhaustion attacks
 func MaxBodySizeMiddleware(maxBytes int64) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if c.Request.Body != nil {
+		// Image upload routes enforce their own 6MB multipart cap.
+		if c.Request.Body != nil &&
+			c.Request.URL.Path != "/api/v1/admin/uploads" &&
+			c.Request.URL.Path != "/api/v1/admin/uploads/local" {
 			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes)
 		}
 		c.Next()

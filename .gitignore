@@ -32,7 +32,8 @@ Frontend/.env
 scratch/
 *.exe~
 
-# Build output
+# Build output & local dev uploads
 Backend/bin/
+Backend/uploads/
 *.exe
 *.zip

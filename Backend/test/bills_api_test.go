@@ -50,9 +50,6 @@ func (s *stubBills) List(ctx context.Context, actor domain.Actor, tenantID uuid.
 func (s *stubBills) RequestByCustomer(ctx context.Context, tenantID uuid.UUID, table string) (*domain.Bill, error) {
 	return s.call("customer-request:" + table)
 }
-func (s *stubBills) Request(ctx context.Context, a domain.Actor, t, b uuid.UUID) (*domain.Bill, error) {
-	return s.call("request")
-}
 func (s *stubBills) Collect(ctx context.Context, a domain.Actor, t, b uuid.UUID, in domain.CollectInput) (*domain.Bill, error) {
 	return s.call("collect:" + string(in.Method))
 }
@@ -140,15 +137,19 @@ func TestAPI_BillRoutesByRole(t *testing.T) {
 	}{
 		{"waiter", http.MethodGet, "/api/v1/admin/bills", nil, 200},
 		{"cashier", http.MethodGet, "/api/v1/admin/bills", nil, 200},
+		{"manager", http.MethodGet, "/api/v1/admin/bills", nil, 200},
 		{"chef", http.MethodGet, "/api/v1/admin/bills", nil, 403},
 		{"waiter", http.MethodPost, bill + "/collect", map[string]interface{}{"amount": 670, "method": "cash"}, 200},
+		{"manager", http.MethodPost, bill + "/collect", map[string]interface{}{"amount": 670, "method": "cash"}, 403},
 		{"cashier", http.MethodPost, bill + "/collect", map[string]interface{}{"amount": 670, "method": "cash"}, 403},
 		{"cashier", http.MethodPost, bill + "/confirm", nil, 200},
 		{"waiter", http.MethodPost, bill + "/confirm", nil, 403},
-		{"manager", http.MethodPost, bill + "/confirm", nil, 200},
-		{"waiter", http.MethodPost, bill + "/request", nil, 200},
+		{"manager", http.MethodPost, bill + "/confirm", nil, 403},
+		{"waiter", http.MethodPost, bill + "/request", nil, 404},
 		{"waiter", http.MethodPost, bill + "/move", map[string]string{"table_number": "6"}, 200},
+		{"manager", http.MethodPost, bill + "/move", map[string]string{"table_number": "6"}, 403},
 		{"waiter", http.MethodPost, bill + "/handover", map[string]string{"staff_id": uuid.NewString()}, 200},
+		{"manager", http.MethodPost, bill + "/handover", map[string]string{"staff_id": uuid.NewString()}, 403},
 		{"waiter", http.MethodPost, bill + "/handover", map[string]string{"staff_id": "nope"}, 400},
 		{"waiter", http.MethodPost, "/api/v1/admin/bills/not-a-uuid/collect", map[string]interface{}{"amount": 1, "method": "cash"}, 400},
 		{"chef", http.MethodPost, "/api/v1/admin/shifts/start", nil, 200},

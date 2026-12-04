@@ -70,7 +70,9 @@ func (u *financeUsecase) Trend(ctx context.Context, tenantID uuid.UUID, fromStr,
 	if err != nil {
 		return nil, err
 	}
-	if groupBy != "week" {
+	switch groupBy {
+	case "week", "month", "year":
+	default:
 		groupBy = "day"
 	}
 	return u.financeRepo.Trend(ctx, tenantID, from, to, groupBy)

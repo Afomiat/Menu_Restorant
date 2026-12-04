@@ -130,6 +130,8 @@ beforeEach(() => {
   updateTableOrdersStatus.mockReset().mockResolvedValue(undefined);
   fetchAdminActiveOrders.mockClear();
   fetchStaff.mockClear();
+  fetchBills.mockReset().mockResolvedValue([]);
+  problemSvc.fetchDecisions.mockReset();
   updateOrderStatus.mockClear();
   fetchMyTables.mockReset().mockResolvedValue([]);
   wsOptions = {};
@@ -139,16 +141,32 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe('AdminDashboardPage plan badge', () => {
-  it.each([
-    ['basic', '⚡ Basic Plan'],
-    ['plus', '👑 Plus Plan'],
-    ['pro', '💎 Pro Plan'],
-  ] as const)('shows the %s plan in the header', (plan, label) => {
-    currentPlan = plan;
+describe('AdminDashboardPage top bar', () => {
+  it('shows the date pill across all dashboard views and hides any plan text badge', () => {
+    currentPlan = 'pro';
+    problemSvc.fetchDecisions.mockResolvedValue({ problems: [], walkouts: [] });
     renderDashboard();
 
-    expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText('Current date')).toBeTruthy();
+    expect(screen.queryByText(/Pro/i)).toBeNull();
+
+    for (const label of ['Kitchen Orders', 'Bills', 'Alerts', 'Staff', 'Tables & QR Codes', 'Settings']) {
+      fireEvent.click(screen.getAllByText(label)[0].closest('button')!);
+      expect(screen.getByLabelText('Current date')).toBeTruthy();
+    }
+  });
+
+  it('adds the glowing golden ring to the manager avatar only on Pro', () => {
+    currentPlan = 'pro';
+    const { unmount } = renderDashboard();
+    const proAccount = screen.getByLabelText('Signed in as Manager');
+    expect(proAccount.querySelector('.admin-avatar-pro-glow')).toBeTruthy();
+    unmount();
+
+    currentPlan = 'basic';
+    renderDashboard();
+    const basicAccount = screen.getByLabelText('Signed in as Manager');
+    expect(basicAccount.querySelector('.admin-avatar-pro-glow')).toBeNull();
   });
 });
 
@@ -312,14 +330,18 @@ describe('AdminDashboardPage Pro screens', () => {
     kitchenOrders = [order('Coffee', 'not_started')];
     renderDashboard();
 
-    expect(await screen.findByText('Tap to enable sound')).toBeTruthy();
+    expect(await screen.findByLabelText('Current date')).toBeTruthy();
+    expect(screen.queryByText('Tap to enable sound')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Sold out/ })).toBeNull();
     expect(screen.queryByText('Start All')).toBeNull();
 
     fireEvent.click(await screen.findByText('Start'));
 
     expect(updateOrderStatus).toHaveBeenCalledWith('bistro', 'Coffee-0000-0000-0000-000000000000', 'preparing');
-    // The timer starts at once
-    expect((await screen.findByTestId('ticket-time')).textContent).toMatch(/^0:0\d \/ 15:00$/);
+    // Ticket moves to In Progress and displays Ordered time
+    expect(await screen.findByText('In Progress')).toBeTruthy();
+    expect(screen.getByText('Ordered time')).toBeTruthy();
+    expect(screen.getByTestId('ticket-Coffee-0000-0000-0000-000000000000').getAttribute('data-timer')).toBe('green');
   });
 
   it('gives a waiter their tables and shows the food-ready bell as a banner', async () => {
@@ -343,7 +365,7 @@ describe('AdminDashboardPage Pro screens', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Table 7: cooking for 31 min (target 15 min)');
-    fireEvent.click(within(alert).getByText('Dismiss'));
+    fireEvent.click(within(alert).getByLabelText('Dismiss'));
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -374,7 +396,7 @@ describe('AdminDashboardPage bills (Pro)', () => {
     signedInAs('cashier', 'Liya');
     renderDashboard();
 
-    expect(await screen.findByRole('heading', { name: 'Collected, waiting for you to confirm 0' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Today at a glance' })).toBeTruthy();
     expect(screen.getByTestId('shift-status')).toBeTruthy();
     expect(fetchAdminActiveOrders).not.toHaveBeenCalled();
   });
@@ -393,7 +415,7 @@ describe('AdminDashboardPage bills (Pro)', () => {
 
     fireEvent.click(screen.getByText('Bills', { selector: '.admin-nav-item span' }));
 
-    expect(await screen.findByRole('heading', { name: 'Open bills 0' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Today at a glance' })).toBeTruthy();
     expect(fetchBills).toHaveBeenCalled();
   });
 
@@ -401,7 +423,7 @@ describe('AdminDashboardPage bills (Pro)', () => {
     signedInAs('manager');
     renderDashboard('/bistro/admin?view=bills');
 
-    expect(await screen.findByRole('heading', { name: 'Open bills 0' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Today at a glance' })).toBeTruthy();
     expect(screen.getByText('Bills', { selector: '.admin-nav-item span' }).closest('button')?.className).toContain('active');
   });
 
@@ -424,7 +446,7 @@ describe('AdminDashboardPage bills (Pro)', () => {
       expect.stringContaining('Table 5 asks for the bill'),
       expect.stringContaining('Table 7 has been open a long time'),
     ]);
-    fireEvent.click(within(alerts[0]).getByText('Dismiss'));
+    fireEvent.click(within(alerts[0]).getByLabelText('Dismiss'));
     expect(screen.getAllByRole('alert')).toHaveLength(1);
   });
 });
@@ -441,10 +463,8 @@ describe('AdminDashboardPage problems and reports (Pro)', () => {
     fireEvent.click(screen.getByText('Alerts', { selector: '.admin-nav-item span' }));
     expect(await screen.findByText('Nothing waiting for you.')).toBeTruthy();
 
-    // Reports is the Daily report tab of the Finance page
     fireEvent.click(screen.getByText('Finance', { selector: '.admin-nav-item span' }));
-    fireEvent.click(await screen.findByRole('tab', { name: 'Daily report' }));
-    expect(await screen.findByRole('region', { name: 'Sales by payment method' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Finance Dashboard' })).toBeTruthy();
   });
 
   it('shows problem and walkout alerts to the manager', async () => {
@@ -459,5 +479,82 @@ describe('AdminDashboardPage problems and reports (Pro)', () => {
       expect.stringContaining('Table 5 reported a problem with a dish'),
       expect.stringContaining('Table 7 left without paying'),
     ]);
+  });
+
+  it('hydrates seeded late orders, problems, walkouts, and bill requests into unified notice cards', async () => {
+    kitchenOrders = [
+      {
+        ...order('Doro Wat', 'preparing'),
+        tableNumber: '2',
+        startedAt: Date.now() - 32 * 60_000,
+        targetMinutes: 15,
+      },
+    ];
+    problemSvc.fetchDecisions.mockResolvedValue({
+      problems: [{ table_number: '5' }],
+      walkouts: [{ bill_id: 'bw1', table_number: '2' }],
+    });
+    fetchBills.mockResolvedValue([{ id: 'b3', table_number: '3', status: 'bill_requested' }]);
+    signedInAs('manager');
+    renderDashboard();
+
+    await waitFor(() => {
+      const alerts = screen.getAllByRole('alert');
+      expect(alerts.some((a) => a.className.includes('admin-notice-error') && a.textContent?.includes('Table 2: cooking for'))).toBe(true);
+      expect(alerts.some((a) => a.className.includes('admin-notice-warning') && a.textContent?.includes('Table 5 reported a problem with a dish'))).toBe(true);
+      expect(alerts.some((a) => a.className.includes('admin-notice-info') && a.textContent?.includes('Table 3 asks for the bill'))).toBe(true);
+    });
+
+    const alerts = screen.getAllByRole('alert');
+    fireEvent.click(within(alerts[0]).getByLabelText('Dismiss'));
+    expect(screen.getAllByRole('alert')).toHaveLength(alerts.length - 1);
+  });
+
+  it('animates and auto-dismisses notification cards after 6 seconds', () => {
+    vi.useFakeTimers();
+    try {
+      signedInAs('manager');
+      renderDashboard();
+
+      act(() => wsOptions.onOrderVeryLate?.({ order_id: 'o99', table_number: '4', target_minutes: 15, cooking_minutes: 35 } as never));
+      const alert = screen.getByRole('alert');
+      expect(alert.className).not.toContain('is-leaving');
+
+      act(() => {
+        vi.advanceTimersByTime(5800);
+      });
+      expect(screen.getByRole('alert').className).toContain('is-leaving');
+
+      act(() => {
+        vi.advanceTimersByTime(250);
+      });
+      expect(screen.queryByRole('alert')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('connects Settings brand colors to the dashboard CSS variables live and on save', () => {
+    signedInAs('manager');
+    const { container } = renderDashboard();
+
+    fireEvent.click(screen.getByText('Settings'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Appearance' }));
+
+    const primaryInput = screen.getByLabelText('Colour code') as HTMLInputElement;
+    const secondaryInput = screen.getByLabelText('Secondary colour code') as HTMLInputElement;
+    expect(primaryInput.value).toBe('#FF5C60');
+    expect(secondaryInput.value).toBe('#FF7B3D');
+
+    fireEvent.change(primaryInput, { target: { value: '#2563EB' } });
+    fireEvent.change(secondaryInput, { target: { value: '#0F766E' } });
+
+    const root = container.querySelector('.admin-layout-root') as HTMLElement;
+    expect(root.style.getPropertyValue('--admin-primary')).toBe('#2563EB');
+    expect(root.style.getPropertyValue('--admin-secondary')).toBe('#0F766E');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Settings' }));
+    expect(root.style.getPropertyValue('--admin-primary')).toBe('#2563EB');
+    expect(root.style.getPropertyValue('--admin-secondary')).toBe('#0F766E');
   });
 });

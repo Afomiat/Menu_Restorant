@@ -72,17 +72,6 @@ func (u *billUsecase) RequestByCustomer(ctx context.Context, tenantID uuid.UUID,
 	return u.request(ctx, uuid.Nil, bill)
 }
 
-func (u *billUsecase) Request(ctx context.Context, actor domain.Actor, tenantID, billID uuid.UUID) (*domain.Bill, error) {
-	bill, err := u.ownBill(ctx, actor, tenantID, billID)
-	if err != nil {
-		return nil, err
-	}
-	if !bill.Status.TakesOrders() {
-		return nil, domain.ErrBillState
-	}
-	return u.request(ctx, actor.ID, bill)
-}
-
 func (u *billUsecase) request(ctx context.Context, actorID uuid.UUID, bill *domain.Bill) (*domain.Bill, error) {
 	if bill.Status == domain.BillRequested {
 		return bill, nil

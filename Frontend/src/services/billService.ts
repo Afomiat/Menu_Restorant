@@ -7,10 +7,6 @@ export async function fetchBills(): Promise<Bill[]> {
   return res?.data || [];
 }
 
-export async function requestBill(billId: string): Promise<Bill> {
-  return (await apiClient.post<{ data: Bill }>(`/admin/bills/${billId}/request`)).data;
-}
-
 export async function collectBill(billId: string, input: { amount: number; method: PaymentMethod; reference?: string }): Promise<Bill> {
   return (await apiClient.post<{ data: Bill }>(`/admin/bills/${billId}/collect`, input)).data;
 }

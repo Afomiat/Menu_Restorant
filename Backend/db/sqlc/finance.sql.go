@@ -167,6 +167,58 @@ func (q *Queries) FinanceTrendDaily(ctx context.Context, arg FinanceTrendDailyPa
 	return items, nil
 }
 
+const financeTrendMonthly = `-- name: FinanceTrendMonthly :many
+SELECT
+  to_char(b.created_at AT TIME ZONE 'Africa/Addis_Ababa', 'YYYY-MM') AS period,
+  COALESCE(SUM(CASE WHEN b.status = 'confirmed' THEN (SELECT SUM(o.total_amount) FROM orders o WHERE o.bill_id = b.id AND o.status <> 'cancelled') END), 0)::numeric AS revenue,
+  COALESCE(SUM((SELECT SUM(p.amount) FROM bill_payments p WHERE p.bill_id = b.id)), 0)::numeric AS collected,
+  COALESCE(SUM(b.walkout_amount) FILTER (WHERE b.status = 'walkout'), 0)::numeric AS walkout_loss
+FROM bills b
+WHERE b.tenant_id = $1::uuid
+  AND b.created_at >= $2::timestamptz
+  AND b.created_at < $3::timestamptz
+GROUP BY period
+ORDER BY period
+`
+
+type FinanceTrendMonthlyParams struct {
+	TenantID pgtype.UUID        `json:"tenant_id"`
+	From     pgtype.Timestamptz `json:"from"`
+	To       pgtype.Timestamptz `json:"to"`
+}
+
+type FinanceTrendMonthlyRow struct {
+	Period      string         `json:"period"`
+	Revenue     pgtype.Numeric `json:"revenue"`
+	Collected   pgtype.Numeric `json:"collected"`
+	WalkoutLoss pgtype.Numeric `json:"walkout_loss"`
+}
+
+func (q *Queries) FinanceTrendMonthly(ctx context.Context, arg FinanceTrendMonthlyParams) ([]FinanceTrendMonthlyRow, error) {
+	rows, err := q.db.Query(ctx, financeTrendMonthly, arg.TenantID, arg.From, arg.To)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FinanceTrendMonthlyRow{}
+	for rows.Next() {
+		var i FinanceTrendMonthlyRow
+		if err := rows.Scan(
+			&i.Period,
+			&i.Revenue,
+			&i.Collected,
+			&i.WalkoutLoss,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const financeTrendWeekly = `-- name: FinanceTrendWeekly :many
 SELECT
   to_char(date_trunc('week', b.created_at AT TIME ZONE 'Africa/Addis_Ababa'), 'YYYY-"W"IW') AS period,
@@ -203,6 +255,58 @@ func (q *Queries) FinanceTrendWeekly(ctx context.Context, arg FinanceTrendWeekly
 	items := []FinanceTrendWeeklyRow{}
 	for rows.Next() {
 		var i FinanceTrendWeeklyRow
+		if err := rows.Scan(
+			&i.Period,
+			&i.Revenue,
+			&i.Collected,
+			&i.WalkoutLoss,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const financeTrendYearly = `-- name: FinanceTrendYearly :many
+SELECT
+  to_char(b.created_at AT TIME ZONE 'Africa/Addis_Ababa', 'YYYY') AS period,
+  COALESCE(SUM(CASE WHEN b.status = 'confirmed' THEN (SELECT SUM(o.total_amount) FROM orders o WHERE o.bill_id = b.id AND o.status <> 'cancelled') END), 0)::numeric AS revenue,
+  COALESCE(SUM((SELECT SUM(p.amount) FROM bill_payments p WHERE p.bill_id = b.id)), 0)::numeric AS collected,
+  COALESCE(SUM(b.walkout_amount) FILTER (WHERE b.status = 'walkout'), 0)::numeric AS walkout_loss
+FROM bills b
+WHERE b.tenant_id = $1::uuid
+  AND b.created_at >= $2::timestamptz
+  AND b.created_at < $3::timestamptz
+GROUP BY period
+ORDER BY period
+`
+
+type FinanceTrendYearlyParams struct {
+	TenantID pgtype.UUID        `json:"tenant_id"`
+	From     pgtype.Timestamptz `json:"from"`
+	To       pgtype.Timestamptz `json:"to"`
+}
+
+type FinanceTrendYearlyRow struct {
+	Period      string         `json:"period"`
+	Revenue     pgtype.Numeric `json:"revenue"`
+	Collected   pgtype.Numeric `json:"collected"`
+	WalkoutLoss pgtype.Numeric `json:"walkout_loss"`
+}
+
+func (q *Queries) FinanceTrendYearly(ctx context.Context, arg FinanceTrendYearlyParams) ([]FinanceTrendYearlyRow, error) {
+	rows, err := q.db.Query(ctx, financeTrendYearly, arg.TenantID, arg.From, arg.To)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FinanceTrendYearlyRow{}
+	for rows.Next() {
+		var i FinanceTrendYearlyRow
 		if err := rows.Scan(
 			&i.Period,
 			&i.Revenue,

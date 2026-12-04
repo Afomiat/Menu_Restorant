@@ -52,6 +52,7 @@ export default function ClassicCartDrawer({
     totalPlacedCount,
     subtotal,
     placedTotal,
+    estimatedPrepMinutes,
     getItemTotalPrice,
     handlePlaceOrderClick,
   } = useCartDrawerLogic({
@@ -491,6 +492,12 @@ export default function ClassicCartDrawer({
                       <span>Tax & Table Service</span>
                       <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>Included</span>
                     </div>
+                    {estimatedPrepMinutes > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: 'var(--text-secondary)' }}>
+                        <span>Est. Prep Time</span>
+                        <span style={{ color: 'var(--accent-gold)', fontWeight: 600 }}>~{estimatedPrepMinutes} min</span>
+                      </div>
+                    )}
 
                     {/* Total Due with dashed border */}
                     <div

@@ -44,7 +44,9 @@ type Querier interface {
 	FinanceSummary(ctx context.Context, arg FinanceSummaryParams) (FinanceSummaryRow, error)
 	FinanceTopDishes(ctx context.Context, arg FinanceTopDishesParams) ([]FinanceTopDishesRow, error)
 	FinanceTrendDaily(ctx context.Context, arg FinanceTrendDailyParams) ([]FinanceTrendDailyRow, error)
+	FinanceTrendMonthly(ctx context.Context, arg FinanceTrendMonthlyParams) ([]FinanceTrendMonthlyRow, error)
 	FinanceTrendWeekly(ctx context.Context, arg FinanceTrendWeeklyParams) ([]FinanceTrendWeeklyRow, error)
+	FinanceTrendYearly(ctx context.Context, arg FinanceTrendYearlyParams) ([]FinanceTrendYearlyRow, error)
 	GetActiveBillForTable(ctx context.Context, arg GetActiveBillForTableParams) (pgtype.UUID, error)
 	GetCategoryByID(ctx context.Context, arg GetCategoryByIDParams) (Category, error)
 	GetMenuItemByID(ctx context.Context, arg GetMenuItemByIDParams) (MenuItem, error)
@@ -56,7 +58,7 @@ type Querier interface {
 	GetOrderItemForProblem(ctx context.Context, arg GetOrderItemForProblemParams) (GetOrderItemForProblemRow, error)
 	GetRequestedBillForTable(ctx context.Context, arg GetRequestedBillForTableParams) (GetRequestedBillForTableRow, error)
 	GetStaffByID(ctx context.Context, arg GetStaffByIDParams) (User, error)
-	GetTableByNumber(ctx context.Context, arg GetTableByNumberParams) (RestaurantTable, error)
+	GetTableByNumber(ctx context.Context, arg GetTableByNumberParams) (GetTableByNumberRow, error)
 	GetTenantByID(ctx context.Context, id pgtype.UUID) (Tenant, error)
 	GetTenantBySlug(ctx context.Context, slug string) (Tenant, error)
 	GetUserByEmail(ctx context.Context, email pgtype.Text) (User, error)
@@ -91,6 +93,8 @@ type Querier interface {
 	ListTablesByTenant(ctx context.Context, tenantID pgtype.UUID) ([]ListTablesByTenantRow, error)
 	// Pro orders cooking for twice their target that no manager has been alerted about yet
 	ListVeryLateOrders(ctx context.Context, now pgtype.Timestamptz) ([]ListVeryLateOrdersRow, error)
+	// Dishes on the listed walkout bills (excluding cancelled orders and removed items)
+	ListWalkoutItems(ctx context.Context, billIds []pgtype.UUID) ([]ListWalkoutItemsRow, error)
 	ListWalkouts(ctx context.Context, arg ListWalkoutsParams) ([]ListWalkoutsRow, error)
 	MarkBillReminded(ctx context.Context, arg MarkBillRemindedParams) error
 	MarkItemRemoved(ctx context.Context, id pgtype.UUID) (int64, error)

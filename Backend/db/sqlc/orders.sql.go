@@ -289,11 +289,22 @@ func (q *Queries) GetOrderByID(ctx context.Context, arg GetOrderByIDParams) (Get
 }
 
 const listActiveOrdersByTenant = `-- name: ListActiveOrdersByTenant :many
-SELECT id, tenant_id, table_id, table_number, status, payment_status, total_amount, grace_period_ends_at, created_at,
-       target_minutes, started_at, started_by, ready_at, ready_by, served_at, served_by, remake_of
-FROM orders
-WHERE tenant_id = $1 AND status NOT IN ('delivered', 'cancelled')
-ORDER BY created_at DESC
+SELECT o.id, o.tenant_id, o.table_id, o.table_number, o.status, o.payment_status, o.total_amount,
+       o.grace_period_ends_at, o.created_at, o.target_minutes, o.started_at, o.started_by,
+       o.ready_at, o.ready_by, o.served_at, o.served_by, o.remake_of,
+       COALESCE(u.full_name, '')::text AS waiter_name
+FROM orders o
+LEFT JOIN bills b ON b.id = o.bill_id
+LEFT JOIN restaurant_tables rt ON rt.id = o.table_id
+LEFT JOIN users u ON u.id = COALESCE(b.waiter_id, rt.assigned_waiter_id)
+WHERE o.tenant_id = $1
+  AND o.status <> 'cancelled'
+  AND (
+    o.status <> 'delivered'
+    OR (b.id IS NOT NULL AND b.status NOT IN ('confirmed', 'walkout'))
+    OR (b.id IS NULL AND COALESCE(o.served_at, o.created_at) >= NOW() - INTERVAL '12 hours')
+  )
+ORDER BY o.created_at DESC
 `
 
 type ListActiveOrdersByTenantRow struct {
@@ -314,6 +325,7 @@ type ListActiveOrdersByTenantRow struct {
 	ServedAt          pgtype.Timestamptz `json:"served_at"`
 	ServedBy          pgtype.UUID        `json:"served_by"`
 	RemakeOf          pgtype.UUID        `json:"remake_of"`
+	WaiterName        string             `json:"waiter_name"`
 }
 
 func (q *Queries) ListActiveOrdersByTenant(ctx context.Context, tenantID pgtype.UUID) ([]ListActiveOrdersByTenantRow, error) {
@@ -343,6 +355,7 @@ func (q *Queries) ListActiveOrdersByTenant(ctx context.Context, tenantID pgtype.
 			&i.ServedAt,
 			&i.ServedBy,
 			&i.RemakeOf,
+			&i.WaiterName,
 		); err != nil {
 			return nil, err
 		}

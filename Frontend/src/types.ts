@@ -103,6 +103,8 @@ export interface CartItem {
   startedAt?: number;
   /** Pro: this order cooks a dish again after a problem. */
   remakeOf?: string;
+  /** Pro: waiter/waitress assigned to this table or bill. */
+  waiterName?: string;
 }
 
 /** A restaurant's Pro timings, in minutes. */
@@ -200,6 +202,8 @@ export interface BackendOrder {
   served_by?: string | null;
   /** The order this one cooks again after a problem; the kitchen shows remakes first. */
   remake_of?: string | null;
+  /** Assigned waiter/waitress full name for this table or bill. */
+  waiter_name?: string;
 }
 
 /** A dining table as staff screens see it (Pro adds its waiter). */
@@ -241,6 +245,7 @@ export interface Bill {
   table_number: string;
   waiter_id: string | null;
   waiter_name: string;
+  cashier_name?: string;
   status: BillStatus;
   total_amount: number;
   amount_paid: number;
@@ -296,6 +301,12 @@ export interface Problem {
   removed_amount: number | null;
 }
 
+export interface WalkoutItem {
+  item_name: string;
+  quantity: number;
+  unit_price: number;
+}
+
 export interface Walkout {
   bill_id: string;
   table_number: string;
@@ -303,6 +314,7 @@ export interface Walkout {
   waiter_name: string;
   marked_by_name: string;
   walkout_at: string;
+  items?: WalkoutItem[];
   decision: WalkoutDecision | null;
   note: string;
   decided_by_name: string;

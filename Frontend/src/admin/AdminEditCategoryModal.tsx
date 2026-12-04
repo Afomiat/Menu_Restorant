@@ -58,7 +58,7 @@ export default function AdminEditCategoryModal({
       >
         <div className="admin-modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <FolderTree size={20} color="var(--admin-primary)" />
+            <FolderTree size={20} color="var(--admin-secondary)" />
             <h3 className="admin-modal-title">Rename Category</h3>
           </div>
           <button
@@ -103,7 +103,6 @@ export default function AdminEditCategoryModal({
             <button
               type="submit"
               className="admin-save-pill-btn"
-              style={{ backgroundColor: 'var(--admin-primary)' }}
             >
               <Save size={15} />
               Save Name

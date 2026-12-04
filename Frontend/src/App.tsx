@@ -10,7 +10,7 @@ export default function App() {
     <ErrorBoundary>
       <Routes>
         <Route path="/" element={<LandingPage />} />
-        <Route path="/admin" element={<Navigate to="/azai-burger/admin" replace />} />
+        <Route path="/admin" element={<Navigate to="/demo-pro/admin" replace />} />
         <Route path="/admin/:restaurantName" element={<AdminDashboardPage />} />
         <Route path="/:restaurantName/admin" element={<AdminDashboardPage />} />
         <Route path="/:restaurantName" element={<MenuPage />} />

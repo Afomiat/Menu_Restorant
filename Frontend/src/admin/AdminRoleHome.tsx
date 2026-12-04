@@ -17,7 +17,7 @@ export default function AdminRoleHome({ role, fullName = '', onLogout }: AdminRo
       style={{ maxWidth: '520px', margin: '80px auto', padding: '32px 24px', textAlign: 'center', background: '#ffffff', borderRadius: '20px', border: '1px solid #E9ECEE' }}
     >
       <h2 style={{ margin: '0 0 6px', fontSize: '22px', color: '#1C252E' }}>{t.roleHome.greeting(fullName)}</h2>
-      <p style={{ margin: '0 0 18px', fontSize: '13px', fontWeight: 700, color: 'var(--admin-primary, #ff5a36)' }}>
+      <p style={{ margin: '0 0 18px', fontSize: '13px', fontWeight: 700, color: 'var(--admin-secondary)' }}>
         {t.roleHome.signedInAs(roleLabel(role))}
       </p>
       <p style={{ margin: '0 0 24px', fontSize: '14px', color: '#454F5B' }}>

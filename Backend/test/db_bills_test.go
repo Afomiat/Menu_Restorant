@@ -209,7 +209,7 @@ func TestDB_AskCollectConfirm(t *testing.T) {
 	}
 
 	b, err = w.uc.Confirm(ctx, w.liya, w.tenant.ID, billID)
-	if err != nil || b.Status != domain.BillConfirmed || *b.ConfirmedBy != w.liya.ID || b.ClosedAt == nil {
+	if err != nil || b.Status != domain.BillConfirmed || *b.ConfirmedBy != w.liya.ID || b.CashierName != "Liya" || b.ClosedAt == nil {
 		t.Fatalf("expected confirmed by Liya, got %+v %v", b, err)
 	}
 	if _, err := w.uc.Collect(ctx, w.abebe, w.tenant.ID, billID, domain.CollectInput{Amount: 1, Method: domain.PayCash}); !errors.Is(err, domain.ErrBillState) {

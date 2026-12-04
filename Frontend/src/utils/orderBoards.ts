@@ -10,14 +10,21 @@ export interface KitchenTicket {
   items: CartItem[];
   /** Set when this ticket cooks a dish again after a problem; remakes come first (unless already ready). */
   remakeOf?: string;
+  /** Assigned waiter/waitress for the table or bill. */
+  waiterName?: string;
 }
 
-/** Groups the kitchen's dish rows into one ticket per open order. */
-export function groupTickets(orders: CartItem[], defaultPrepMinutes = 15): KitchenTicket[] {
+/** Groups the kitchen's dish rows into one ticket per order. */
+export function groupTickets(
+  orders: CartItem[],
+  defaultPrepMinutes = 15,
+  opts: { includeServed?: boolean } = {}
+): KitchenTicket[] {
   const byOrder = new Map<string, KitchenTicket>();
   for (const row of orders) {
     const status = row.status || 'not_started';
-    if (!row.orderId || status === 'complete' || status === 'cancelled' || status === 'delivered') continue;
+    const rowIsServed = status === 'complete' || status === 'delivered';
+    if (!row.orderId || status === 'cancelled' || (rowIsServed && !opts.includeServed)) continue;
     let ticket = byOrder.get(row.orderId);
     if (!ticket) {
       ticket = {
@@ -29,6 +36,7 @@ export function groupTickets(orders: CartItem[], defaultPrepMinutes = 15): Kitch
         targetMinutes: row.targetMinutes || defaultPrepMinutes,
         items: [],
         remakeOf: row.remakeOf,
+        waiterName: row.waiterName,
       };
       byOrder.set(row.orderId, ticket);
     }
@@ -37,8 +45,9 @@ export function groupTickets(orders: CartItem[], defaultPrepMinutes = 15): Kitch
   return [...byOrder.values()].sort((a, b) => ticketRank(a) - ticketRank(b) || a.placedAt - b.placedAt);
 }
 
-/** Kitchen order inside a table: remakes, then cooking, then new; food already ready goes last. */
+/** Kitchen order inside a table: remakes, then cooking, then new; ready and served go last. */
 function ticketRank(ticket: KitchenTicket): number {
+  if (ticket.status === 'complete' || ticket.status === 'delivered') return 4;
   if (ticket.status === 'ready') return 3;
   if (ticket.remakeOf) return 0;
   return ticket.status === 'preparing' ? 1 : 2;

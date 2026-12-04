@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { ChevronDown } from 'lucide-react';
 import type { TrendPoint } from '../types';
+import type { TrendGroupBy } from '../services/financeService';
 import { formatPrice } from '../utils/currency';
 import FinancePartFailed from './FinancePartFailed';
 
 interface FinanceTrendChartProps {
   data: TrendPoint[];
-  /** The chart's own data is on its way (after switching daily / weekly) */
+  /** The chart's own data is on its way (after switching daily / weekly / monthly / yearly) */
   loading?: boolean;
   failed?: boolean;
-  groupBy: 'day' | 'week';
-  onGroupByChange: (groupBy: 'day' | 'week') => void;
+  groupBy: TrendGroupBy;
+  onGroupByChange: (groupBy: TrendGroupBy) => void;
   currency?: string;
 }
 
@@ -89,9 +91,13 @@ export default function FinanceTrendChart({
   const money = (val: number) => formatPrice(val, currency);
 
   const formatPeriod = (period: string) => {
-    if (groupBy === 'week') return period;
-    // "YYYY-MM-DD" -> "Nov 21"
+    if (groupBy === 'week' || groupBy === 'year') return period;
     const parts = period.split('-');
+    // "YYYY-MM" -> "Nov 2026"
+    if (groupBy === 'month' && parts.length === 2) {
+      return `${MONTHS[parseInt(parts[1], 10) - 1] || parts[1]} ${parts[0]}`;
+    }
+    // "YYYY-MM-DD" -> "Nov 21"
     if (parts.length === 3) return `${MONTHS[parseInt(parts[1], 10) - 1] || parts[1]} ${parts[2]}`;
     return period;
   };
@@ -109,23 +115,24 @@ export default function FinanceTrendChart({
       <div className="fin-panel-head">
         <div>
           <h2 className="rpt-panel-title" style={{ marginBottom: 4 }}>Revenue Trend</h2>
-          <p className="rpt-muted" style={{ margin: 0 }}>Sales per day or per week</p>
+          <p className="rpt-muted" style={{ margin: 0 }}>Sales by day, week, month or year</p>
         </div>
-        <div className="fin-seg" role="group" aria-label="Group by">
-          {(['day', 'week'] as const).map((g) => (
-            <button
-              key={g}
-              type="button"
-              className={groupBy === g ? 'fin-seg-on' : ''}
-              aria-pressed={groupBy === g}
-              onClick={() => {
-                setPicked(null);
-                onGroupByChange(g);
-              }}
-            >
-              {g === 'day' ? 'Daily' : 'Weekly'}
-            </button>
-          ))}
+        <div className="fin-trend-select-wrap">
+          <select
+            aria-label="Group by"
+            className="fin-preset-select"
+            value={groupBy}
+            onChange={(e) => {
+              setPicked(null);
+              onGroupByChange(e.target.value as TrendGroupBy);
+            }}
+          >
+            <option value="day">Daily</option>
+            <option value="week">Weekly</option>
+            <option value="month">Monthly</option>
+            <option value="year">Yearly</option>
+          </select>
+          <ChevronDown size={14} className="fin-preset-chev" aria-hidden="true" />
         </div>
       </div>
 

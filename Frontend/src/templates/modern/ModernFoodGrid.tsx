@@ -1,4 +1,4 @@
-import { Plus, Minus, Flame, Leaf } from 'lucide-react';
+import { Plus, Minus, Flame, Leaf, Clock } from 'lucide-react';
 import type { MenuItem } from '../../types';
 import { formatNumber } from '../../utils/currency';
 import { useFeatureGate } from '../../hooks/useFeatureGate';
@@ -93,10 +93,15 @@ export default function ModernFoodGrid({
               <p className="modern-card-subtitle">
                 {item.subtitle || item.description}
               </p>
-              {/* Dietary tags ("Chef's Pick" is already shown as the image badge) */}
-              {item.tags?.some((tag) => tag !== 'chef-pick') && (
+              {/* Prep time & dietary tags ("Chef's Pick" is already shown as the image badge) */}
+              {(item.prepMinutes || item.tags?.some((tag) => tag !== 'chef-pick')) && (
                 <div className="modern-card-tags">
-                  {item.tags.includes('spicy') && (
+                  {item.prepMinutes ? (
+                    <span className="modern-card-tag prep">
+                      <Clock size={10} /> {item.prepMinutes} min
+                    </span>
+                  ) : null}
+                  {item.tags?.includes('spicy') && (
                     <span className="modern-card-tag spicy">
                       <Flame size={10} /> Spicy
                     </span>

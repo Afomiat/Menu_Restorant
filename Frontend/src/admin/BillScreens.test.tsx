@@ -5,7 +5,6 @@ import type { Bill, BillStatus } from '../types';
 
 const svc = {
   fetchBills: vi.fn(),
-  requestBill: vi.fn(),
   collectBill: vi.fn(),
   confirmBill: vi.fn(),
   moveBill: vi.fn(),
@@ -17,7 +16,6 @@ const svc = {
 };
 vi.mock('../services/billService', () => ({
   fetchBills: () => svc.fetchBills(),
-  requestBill: (...a: unknown[]) => svc.requestBill(...a),
   collectBill: (...a: unknown[]) => svc.collectBill(...a),
   confirmBill: (...a: unknown[]) => svc.confirmBill(...a),
   moveBill: (...a: unknown[]) => svc.moveBill(...a),
@@ -93,15 +91,13 @@ describe('BillCard for a waiter', () => {
     expect(screen.queryByText('Confirm money received')).toBeNull();
   });
 
-  it('asks for the bill for the customer', async () => {
-    svc.requestBill.mockResolvedValue(bill('b1', 'bill_requested'));
-    const onChanged = vi.fn();
-    render(<BillCard bill={bill('b1', 'open')} role="waiter" onChanged={onChanged} />);
+  it('does not show Ask for bill on staff bill cards (only customers ask for the bill)', () => {
+    render(<BillCard bill={bill('b1', 'open')} role="waiter" onChanged={vi.fn()} />);
+    expect(screen.queryByText('Ask for bill')).toBeNull();
+    cleanup();
 
-    fireEvent.click(screen.getByText('Ask for bill'));
-
-    await waitFor(() => expect(svc.requestBill).toHaveBeenCalledWith('b1'));
-    expect(onChanged).toHaveBeenCalled();
+    render(<BillCard bill={bill('b1', 'open')} role="manager" onChanged={vi.fn()} />);
+    expect(screen.queryByText('Ask for bill')).toBeNull();
   });
 
   it('drops the table name inside a table card and suggests other tables to move to', () => {
@@ -188,24 +184,37 @@ describe('BillCard for a cashier', () => {
 });
 
 describe('BillsScreen', () => {
-  it('lists collected bills to confirm first, then open bills, then confirmed today', async () => {
+  it('shows bills in a Kitchen-style board ordered by urgency and filters by status and search', async () => {
     svc.fetchBills.mockResolvedValue([
-      bill('open1', 'open'),
-      bill('done1', 'confirmed', { amount_owed: 0 }),
-      bill('coll1', 'collected', { amount_owed: 0 }),
-      bill('ask1', 'bill_requested'),
+      bill('open1', 'open', { table_number: '2', waiter_name: 'Bereket' }),
+      bill('done1', 'confirmed', { table_number: '4', amount_owed: 0, amount_paid: 670 }),
+      bill('coll1', 'collected', { table_number: '1', amount_owed: 0, amount_paid: 670 }),
+      bill('ask1', 'bill_requested', { table_number: '3' }),
     ]);
     render(<BillsScreen role="cashier" refreshSignal={0} showShift />);
 
-    expect(await screen.findByRole('heading', { name: 'Collected, waiting for you to confirm 1' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Open bills 2' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Confirmed today 1' })).toBeTruthy();
+    const summary = await screen.findByRole('region', { name: 'Today at a glance' });
+    expect(summary.textContent).toContain('All4');
+    expect(summary.textContent).toContain('To confirm1');
+    expect(summary.textContent).toContain('Bill asked1');
+    expect(summary.textContent).toContain('Eating1');
+    expect(summary.textContent).toContain('Confirmed1');
+
     const ids = Array.from(document.querySelectorAll('[data-testid^="bill-"]')).map((el) => el.getAttribute('data-testid'));
-    expect(ids).toEqual(['bill-coll1', 'bill-open1', 'bill-ask1', 'bill-done1']);
+    expect(ids).toEqual(['bill-coll1', 'bill-ask1', 'bill-open1', 'bill-done1']);
     expect(screen.getByTestId('shift-status')).toBeTruthy();
+
+    fireEvent.click(within(summary).getByRole('button', { name: /To confirm/ }));
+    expect(screen.getByTestId('bill-coll1')).toBeTruthy();
+    expect(screen.queryByTestId('bill-open1')).toBeNull();
+
+    fireEvent.click(within(summary).getByRole('button', { name: /All/ }));
+    fireEvent.change(screen.getByLabelText('Search bills'), { target: { value: 'Bereket' } });
+    expect(screen.getByTestId('bill-open1')).toBeTruthy();
+    expect(screen.queryByTestId('bill-coll1')).toBeNull();
   });
 
-  it('sums up the money to confirm, what open bills owe and what was confirmed today', async () => {
+  it('shows counts per status tab and renders Walkout badge', async () => {
     svc.fetchBills.mockResolvedValue([
       bill('c1', 'collected', { amount_paid: 420, amount_owed: 0 }),
       bill('c2', 'collected', { amount_paid: 860, amount_owed: 0 }),
@@ -216,11 +225,11 @@ describe('BillsScreen', () => {
     render(<BillsScreen role="cashier" refreshSignal={0} currency="ETB" />);
 
     const summary = await screen.findByRole('region', { name: 'Today at a glance' });
-    expect(summary.textContent).toContain('To confirm1,280 ETB2 bills');
-    expect(summary.textContent).toContain('Open bills11 bill · 300 ETB owed');
-    // A walkout is not money confirmed
-    expect(summary.textContent).toContain('Confirmed today540 ETB1 bill');
-    // Closed bills are compact rows, the walkout marked as such
+    expect(summary.textContent).toContain('All5');
+    expect(summary.textContent).toContain('To confirm2');
+    expect(summary.textContent).toContain('Eating1');
+    expect(summary.textContent).toContain('Confirmed1');
+    expect(summary.textContent).toContain('Walkout1');
     expect(screen.getByTestId('bill-w1').textContent).toContain('Walkout');
   });
 
@@ -234,7 +243,7 @@ describe('BillsScreen', () => {
 
     await act(async () => resolve([bill('c1', 'collected', { amount_paid: 420, amount_owed: 0 })]));
     expect(screen.queryByRole('status', { name: 'Bills' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Collected, waiting for you to confirm 1' })).toBeTruthy();
+    expect(screen.getByTestId('bill-c1')).toBeTruthy();
   });
 
   it('spins only the pressed button while the money is confirmed', async () => {
@@ -254,11 +263,42 @@ describe('BillsScreen', () => {
   it('reloads after confirming', async () => {
     svc.fetchBills.mockResolvedValueOnce([bill('coll1', 'collected', { amount_owed: 0 })]).mockResolvedValue([]);
     svc.confirmBill.mockResolvedValue(bill('coll1', 'confirmed'));
-    render(<BillsScreen role="manager" refreshSignal={0} />);
+    render(<BillsScreen role="cashier" refreshSignal={0} />);
 
     fireEvent.click(await screen.findByText('Confirm money received'));
     await waitFor(() => expect(svc.fetchBills).toHaveBeenCalledTimes(2));
     expect(screen.queryByTestId('shift-status')).toBeNull();
+  });
+
+  it('shows Cashier name under Waiter on confirmed bills', async () => {
+    svc.fetchBills.mockResolvedValue([
+      bill('d1', 'confirmed', { waiter_name: 'Abebe', cashier_name: 'Liya Tesfaye', amount_paid: 670, amount_owed: 0 }),
+      bill('o1', 'open', { waiter_name: 'Abebe' }),
+    ]);
+    render(<BillsScreen role="manager" refreshSignal={0} />);
+
+    const confirmed = await screen.findByTestId('bill-d1');
+    expect(within(confirmed).getByText('Waiter')).toBeTruthy();
+    expect(within(confirmed).getByText('Cashier')).toBeTruthy();
+    expect(within(confirmed).getByText('Liya Tesfaye')).toBeTruthy();
+
+    const open = screen.getByTestId('bill-o1');
+    expect(within(open).queryByText('Cashier')).toBeNull();
+  });
+
+  it('shows bills read-only to managers with no waiter or cashier action buttons', async () => {
+    svc.fetchBills.mockResolvedValue([
+      bill('o1', 'open', { amount_owed: 670 }),
+      bill('c1', 'collected', { amount_paid: 670, amount_owed: 0 }),
+    ]);
+    render(<BillsScreen role="manager" refreshSignal={0} />);
+
+    expect(await screen.findByTestId('bill-o1')).toBeTruthy();
+    expect(screen.queryByText('Collect')).toBeNull();
+    expect(screen.queryByText('Move or join table')).toBeNull();
+    expect(screen.queryByText('Hand over')).toBeNull();
+    expect(screen.queryByText('Left without paying')).toBeNull();
+    expect(screen.queryByText('Confirm money received')).toBeNull();
   });
 
   it("shows the cashier's name and Sign out, and hands every loaded list on", async () => {

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Calendar, ChevronDown } from 'lucide-react';
 import { todayInEthiopia } from '../utils/kitchenTimer';
 
 export interface DateRange {
@@ -6,7 +7,7 @@ export interface DateRange {
   to: string;
 }
 
-export type Preset = 'today' | 'week' | 'month' | '30days';
+export type Preset = 'today' | 'last7' | 'week' | 'month';
 
 interface FinanceDateRangePickerProps {
   range: DateRange;
@@ -15,15 +16,38 @@ interface FinanceDateRangePickerProps {
 
 const PRESETS: { id: Preset; label: string }[] = [
   { id: 'today', label: 'Today' },
-  { id: 'week', label: 'This Week' },
-  { id: 'month', label: 'This Month' },
-  { id: '30days', label: 'Last 30 Days' },
+  { id: 'last7', label: 'Last 7 days' },
+  { id: 'week', label: 'This week' },
+  { id: 'month', label: 'This month' },
 ];
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatShortDate(iso: string, includeYear: boolean): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return iso;
+  const mon = MONTHS[m - 1] ?? '';
+  const day = String(d).padStart(2, '0');
+  return includeYear ? `${mon} ${day} ${y}` : `${mon} ${day}`;
+}
+
 export default function FinanceDateRangePicker({ range, onChange }: FinanceDateRangePickerProps) {
-  const [activePreset, setActivePreset] = useState<string>('month');
+  const [activePreset, setActivePreset] = useState<Preset>('month');
+  const [datesOpen, setDatesOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
 
   const today = todayInEthiopia();
+
+  useEffect(() => {
+    if (!datesOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setDatesOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [datesOpen]);
 
   const handlePreset = (preset: Preset) => {
     setActivePreset(preset);
@@ -31,61 +55,90 @@ export default function FinanceDateRangePicker({ range, onChange }: FinanceDateR
     const date = new Date(Date.UTC(y, m - 1, d));
 
     let fromStr = today;
-    if (preset === 'week') {
-      // Start of the current week (Monday)
+    if (preset === 'last7') {
+      date.setUTCDate(date.getUTCDate() - 6);
+      fromStr = date.toISOString().slice(0, 10);
+    } else if (preset === 'week') {
       const day = date.getUTCDay();
       date.setUTCDate(date.getUTCDate() - day + (day === 0 ? -6 : 1));
       fromStr = date.toISOString().slice(0, 10);
     } else if (preset === 'month') {
       fromStr = `${today.slice(0, 7)}-01`;
-    } else if (preset === '30days') {
-      fromStr = new Date(date.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     }
 
+    setDatesOpen(false);
     onChange({ from: fromStr, to: today });
   };
 
   const handleCustomChange = (field: 'from' | 'to', val: string) => {
-    setActivePreset('custom');
     onChange({ ...range, [field]: val });
   };
 
+  const rangeLabel =
+    range.from === range.to
+      ? formatShortDate(range.to, true)
+      : `${formatShortDate(range.from, false)} - ${formatShortDate(range.to, true)}`;
+
   return (
-    <div className="fin-range">
-      <div className="fin-seg" role="group" aria-label="Period">
-        {PRESETS.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className={activePreset === p.id ? 'fin-seg-on' : ''}
-            aria-pressed={activePreset === p.id}
-            onClick={() => handlePreset(p.id)}
+    <div className="fin-range" ref={wrapRef}>
+      <div className="fin-range-pill">
+        <div className="fin-preset-wrap">
+          <select
+            aria-label="Period"
+            className="fin-preset-select"
+            value={activePreset}
+            onChange={(e) => handlePreset(e.target.value as Preset)}
           >
-            {p.label}
-          </button>
-        ))}
+            {PRESETS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+          <ChevronDown size={14} className="fin-preset-chev" aria-hidden="true" />
+        </div>
+
+        <span className="fin-range-sep" aria-hidden="true" />
+
+        <button
+          type="button"
+          className="fin-date-trigger"
+          aria-expanded={datesOpen}
+          aria-label="Pick custom dates"
+          onClick={() => setDatesOpen((o) => !o)}
+        >
+          <Calendar size={15} className="fin-date-icon" aria-hidden="true" />
+          <span>{rangeLabel}</span>
+        </button>
       </div>
 
-      <div className="fin-dates">
-        <input
-          type="date"
-          aria-label="From"
-          className="admin-input-control"
-          value={range.from}
-          max={range.to}
-          onChange={(e) => e.target.value && handleCustomChange('from', e.target.value)}
-        />
-        <span>to</span>
-        <input
-          type="date"
-          aria-label="To"
-          className="admin-input-control"
-          value={range.to}
-          min={range.from}
-          max={today}
-          onChange={(e) => e.target.value && handleCustomChange('to', e.target.value)}
-        />
-      </div>
+      {datesOpen && (
+        <div className="fin-dates-popover" role="dialog" aria-label="Custom date range">
+          <label className="fin-date-field">
+            <span>From</span>
+            <input
+              type="date"
+              aria-label="From"
+              className="admin-input-control"
+              value={range.from}
+              max={range.to}
+              onChange={(e) => e.target.value && handleCustomChange('from', e.target.value)}
+            />
+          </label>
+          <label className="fin-date-field">
+            <span>To</span>
+            <input
+              type="date"
+              aria-label="To"
+              className="admin-input-control"
+              value={range.to}
+              min={range.from}
+              max={today}
+              onChange={(e) => e.target.value && handleCustomChange('to', e.target.value)}
+            />
+          </label>
+        </div>
+      )}
     </div>
   );
 }

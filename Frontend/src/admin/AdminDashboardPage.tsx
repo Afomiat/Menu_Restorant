@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef, type CSSProperties } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { Plus, AlertCircle, Sparkles, ChefHat, ExternalLink, UtensilsCrossed, ChevronLeft, ChevronRight, Menu as MenuIcon, CheckCircle2, XCircle, LayoutGrid } from 'lucide-react';
-import KpiCard from './KpiCard';
+import { Plus, AlertCircle, Sparkles, ChefHat, ExternalLink, UtensilsCrossed, ChevronLeft, ChevronRight, Menu as MenuIcon } from 'lucide-react';
 import useRestaurantMenu from '../hooks/useRestaurantMenu';
 import { PlanProvider } from '../context/PlanContext';
 import {
@@ -19,6 +18,7 @@ import {
 import {
   saveRestaurantOrders,
   fetchAdminActiveOrders,
+  fetchAdminTables,
   mapBackendOrderToCartItems,
   mapBackendStatusToFrontend,
   toggleAdminItemSoldOut,
@@ -40,7 +40,10 @@ import { isBillAlertResolved } from '../utils/orderBoards';
 import BillsScreen from './BillsScreen';
 import DecisionsScreen from './DecisionsScreen';
 import { fetchDecisions } from '../services/problemService';
+import { fetchBills } from '../services/billService';
+import NoticeBanner, { type NoticeTone } from './NoticeBanner';
 import FinancePage from './FinancePage';
+import { BoardDatePill } from './AdminPageShell';
 import { isAdminView, type AdminView } from '../utils/adminViews';
 import { useBell } from '../hooks/useBell';
 import { hasPlan } from '../utils/plan';
@@ -62,6 +65,29 @@ interface StaffAlert {
 
 // Alerts that ring the friendly bell; the rest use the alert sound
 const BELL_ALERTS = new Set(['bill:requested', 'bill:collected', 'bill:handed_over']);
+
+function staffAlertTone(event: string): NoticeTone {
+  if (BELL_ALERTS.has(event)) return 'info';
+  if (event === 'walkout:marked') return 'error';
+  return 'warning';
+}
+
+const LEADING_EMOJI = /^(?:🔔|⚠️|🔄|✅)\s*/u;
+
+function parseToastNotice(raw: string): { tone: NoticeTone; message: string } {
+  const trimmed = raw.trim();
+  const message = trimmed.replace(LEADING_EMOJI, '').trim();
+  if (trimmed.startsWith('⚠️') || /\b(failed|couldn't|error|rejected)\b/i.test(message)) {
+    return { tone: 'error', message };
+  }
+  if (/\bcancelled\b/i.test(message)) {
+    return { tone: 'warning', message };
+  }
+  if (trimmed.startsWith('🔔') || trimmed.startsWith('🔄') || /\bsigned out\b/i.test(message)) {
+    return { tone: 'info', message };
+  }
+  return { tone: 'success', message };
+}
 
 interface VeryLateAlert {
   orderId: string;
@@ -122,11 +148,18 @@ export default function AdminDashboardPage() {
 
   // Local editable state
   const [meta, setMeta] = useState<RestaurantMeta | null>(null);
+  const [previewColors, setPreviewColors] = useState<{ primary: string; secondary: string } | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
+
+  useEffect(() => {
+    if (activeView !== 'settings') setPreviewColors(null);
+  }, [activeView]);
   const [items, setItems] = useState<MenuItem[]>([]);
   const [kitchenOrders, setKitchenOrders] = useState<CartItem[]>([]);
   // False until the first list of kitchen orders arrives, so the kitchen never flashes "No open orders"
   const [kitchenLoaded, setKitchenLoaded] = useState(false);
+  const [focusedKitchenTarget, setFocusedKitchenTarget] = useState<{ tableNumber: string; orderId?: string; seq: number } | null>(null);
+  const [focusedBillTarget, setFocusedBillTarget] = useState<{ billId: string; seq: number } | null>(null);
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
@@ -190,14 +223,13 @@ export default function AdminDashboardPage() {
   const [categoryToEdit, setCategoryToEdit] = useState<Category | null>(null);
   const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null);
 
-  // Toast message
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  // Toast message (NoticeBanner auto-dismisses with exit animation after 6s)
+  const [toastState, setToastState] = useState<{ text: string; key: number } | null>(null);
+  const toastSeqRef = useRef(0);
 
   const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage((current) => (current === msg ? null : current));
-    }, 2800);
+    toastSeqRef.current += 1;
+    setToastState({ text: msg, key: toastSeqRef.current });
   };
 
   // Sync loaded menu into local state
@@ -231,10 +263,29 @@ export default function AdminDashboardPage() {
 
   // Pro screens: the kitchen board, the waiter's tables, bells and alerts
   const isPro = hasPlan(planFromBackend, 'pro');
+  const topbarTitle =
+    viewToShow === 'kitchen'
+      ? isPro
+        ? t.kitchen.title
+        : 'Live Kitchen Dispatch'
+      : isManager && isPro && viewToShow === 'bills'
+      ? t.bills.title
+      : isManager && isPro && viewToShow === 'alerts'
+      ? t.decisionsScreen.title
+      : isFinance && isPro && (viewToShow === 'finance' || viewToShow === 'reports')
+      ? t.financePage.title
+      : isManager && viewToShow === 'staff'
+      ? t.staff.title
+      : isManager && viewToShow === 'tables'
+      ? 'Tables & QR Codes'
+      : isManager && viewToShow === 'settings'
+      ? t.settings.pageTitle
+      : 'Dashboard';
   const bell = useBell();
   const [readyAlerts, setReadyAlerts] = useState<ReadyAlert[]>([]);
   const [veryLateAlerts, setVeryLateAlerts] = useState<VeryLateAlert[]>([]);
   const [staffAlerts, setStaffAlerts] = useState<StaffAlert[]>([]);
+  const dismissedAlertsRef = useRef<Set<string>>(new Set());
 
   // Bill banners clear themselves once the bill has moved on (collected, confirmed, walkout)
   const dropResolvedBillAlerts = useCallback((bills: Bill[]) => {
@@ -252,16 +303,65 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     if (!adminToken || !isManager || !isPro) return;
     let cancelled = false;
+    Promise.allSettled([fetchDecisions(), fetchBills()]).then(([decRes, billsRes]) => {
+      if (cancelled) return;
+      const seeded: StaffAlert[] = [];
+      if (decRes.status === 'fulfilled' && decRes.value) {
+        const d = decRes.value;
+        updateDecisionsCount(d);
+        for (const p of d.problems || []) {
+          seeded.push({ key: `problem:reported:${p.table_number}`, event: 'problem:reported', tableNumber: p.table_number });
+        }
+        for (const w of d.walkouts || []) {
+          seeded.push({ key: `walkout:marked:${w.bill_id || w.table_number}`, event: 'walkout:marked', tableNumber: w.table_number, billId: w.bill_id });
+        }
+      }
+      if (billsRes.status === 'fulfilled' && Array.isArray(billsRes.value)) {
+        for (const b of billsRes.value) {
+          if (b.status === 'bill_requested') {
+            seeded.push({ key: `bill:requested:${b.id}`, event: 'bill:requested', tableNumber: b.table_number, billId: b.id });
+          }
+        }
+      }
+      if (seeded.length > 0) {
+        setStaffAlerts((prev) => {
+          const next = [...prev];
+          for (const item of seeded) {
+            if (!dismissedAlertsRef.current.has(item.key) && !next.some((a) => a.key === item.key)) {
+              next.push(item);
+            }
+          }
+          return next.length === prev.length ? prev : next;
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [adminToken, isManager, isPro, ordersChanged, updateDecisionsCount]);
+
+  // Fallback map of table number -> assigned waiter name for Pro kitchen view
+  const [tableWaiters, setTableWaiters] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!adminToken || !isManager || !isPro || viewToShow !== 'kitchen') return;
+    let cancelled = false;
     Promise.resolve()
-      .then(fetchDecisions)
-      .then((d) => {
-        if (!cancelled && d) updateDecisionsCount(d);
+      .then(fetchAdminTables)
+      .then((rows) => {
+        if (cancelled || !Array.isArray(rows)) return;
+        const map: Record<string, string> = {};
+        for (const r of rows) {
+          if (r.table_number && r.assigned_waiter_name) {
+            map[r.table_number] = r.assigned_waiter_name;
+          }
+        }
+        setTableWaiters(map);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [adminToken, isManager, isPro, ordersChanged, updateDecisionsCount]);
+  }, [adminToken, isManager, isPro, viewToShow]);
 
 
   // Live WebSocket feed for real-time Kitchen Display System (Plus and Pro)
@@ -398,6 +498,29 @@ export default function AdminDashboardPage() {
       .finally(() => setKitchenLoaded(true));
   }, [slug, items, adminToken, canSeeKitchen]);
 
+  useEffect(() => {
+    if (!adminToken || !isManager || !isPro || kitchenOrders.length === 0) return;
+    const now = Date.now();
+    const lateFromOrders: VeryLateAlert[] = [];
+    for (const o of kitchenOrders) {
+      if (o.status !== 'preparing' || !o.orderId || !o.startedAt) continue;
+      const target = o.targetMinutes || defaultPrepMinutes;
+      const mins = Math.floor((now - o.startedAt) / 60_000);
+      if (mins >= target * 2 && !dismissedAlertsRef.current.has(`late:${o.orderId}`) && !lateFromOrders.some((a) => a.orderId === o.orderId)) {
+        lateFromOrders.push({ orderId: o.orderId, tableNumber: o.tableNumber || '', cookingMinutes: mins, targetMinutes: target });
+      }
+    }
+    if (lateFromOrders.length > 0) {
+      setVeryLateAlerts((prev) => {
+        const next = [...prev];
+        for (const item of lateFromOrders) {
+          if (!next.some((a) => a.orderId === item.orderId)) next.push(item);
+        }
+        return next.length === prev.length ? prev : next;
+      });
+    }
+  }, [adminToken, isManager, isPro, kitchenOrders, defaultPrepMinutes]);
+
   const handleLogout = () => {
     clearAdminToken();
     setAdminToken(null);
@@ -484,27 +607,6 @@ export default function AdminDashboardPage() {
     clearCompletedOrders(slug);
   };
 
-  // Compute dynamic brand theme color for admin dashboard
-  const adminThemeStyle = useMemo<CSSProperties>(() => {
-    const primary = meta?.colors?.primary || meta?.theme?.primary || '#FF5A36';
-    const secondary = meta?.colors?.secondary || meta?.theme?.secondary || primary;
-
-    const cleanHex = primary.replace(/^#/, '').trim();
-    let r = 255, g = 90, b = 54;
-    if (cleanHex.length === 6) {
-      r = parseInt(cleanHex.substring(0, 2), 16) || 255;
-      g = parseInt(cleanHex.substring(2, 4), 16) || 90;
-      b = parseInt(cleanHex.substring(4, 6), 16) || 54;
-    }
-
-    return {
-      '--admin-primary': primary,
-      '--admin-primary-hover': secondary,
-      '--admin-primary-light': `rgba(${r}, ${g}, ${b}, 0.12)`,
-      '--admin-primary-rgb': `${r}, ${g}, ${b}`,
-    } as CSSProperties;
-  }, [meta?.colors, meta?.theme]);
-
   // Automatic live persistence helper
   const persistChanges = (
     updatedItems: MenuItem[],
@@ -520,16 +622,29 @@ export default function AdminDashboardPage() {
     saveRestaurantMenu(slug, currentMenu);
   };
 
+  // Connect saved (or live-previewed) brand colors to the admin CSS color system
+  const adminThemeStyle = useMemo<CSSProperties>(() => {
+    const primary = previewColors?.primary || meta?.colors?.primary || meta?.theme?.primary;
+    const secondary = previewColors?.secondary || meta?.colors?.secondary || meta?.theme?.secondary;
+    return {
+      ...(primary ? { '--admin-primary': primary } : {}),
+      ...(secondary ? { '--admin-secondary': secondary } : {}),
+    } as CSSProperties;
+  }, [previewColors, meta?.colors?.primary, meta?.colors?.secondary, meta?.theme?.primary, meta?.theme?.secondary]);
+
   const handleSaveSettings = async (updatedMeta: RestaurantMeta, successMessage = '✅ Restaurant settings saved') => {
     const previousMeta = meta;
+    setPreviewColors(null);
     setMeta(updatedMeta);
 
     if (liveTenantSlug) {
       // The backend replaces theme_config as a whole, so send every branding field.
-      const { primary, ...colorTokens } = updatedMeta.theme || updatedMeta.colors || { primary: '' };
+      const { primary, secondary, ...colorTokens } = updatedMeta.theme || updatedMeta.colors || { primary: '', secondary: '' };
       const themeToSave = {
         ...colorTokens,
         primaryColor: primary || undefined,
+        secondaryColor: secondary || undefined,
+        secondary: secondary || undefined,
         template: updatedMeta.template,
         tagline: updatedMeta.tagline || undefined,
         welcomeMessage: updatedMeta.heroSubtitle || undefined,
@@ -550,16 +665,6 @@ export default function AdminDashboardPage() {
 
     persistChanges(items, categories, updatedMeta);
     showToast(successMessage);
-  };
-
-  // Saves straight away: open customer menus switch design on the menu update that follows
-  const handleChangeDesign = (template: 'classic' | 'modern') => {
-    const currentDesign = meta?.template === 'modern' ? 'modern' : 'classic';
-    if (!meta || currentDesign === template) return;
-    handleSaveSettings(
-      { ...meta, template },
-      `✅ Menu design switched to ${template === 'modern' ? 'Modern' : 'Classic'}`
-    );
   };
 
   const handleResetToDefault = () => {
@@ -843,7 +948,6 @@ export default function AdminDashboardPage() {
         onOpenSettings={() => setActiveView('settings')}
         onOpenStaff={() => setActiveView('staff')}
         onLogout={handleLogout}
-        onChangeDesign={handleChangeDesign}
         isMobileOpen={isMobileSidebarOpen}
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
         role={staffRole}
@@ -893,39 +997,35 @@ export default function AdminDashboardPage() {
 
       {/* Main Full-Width Edge-to-Edge Dashboard */}
       <main className="admin-main-viewport">
-        {isManager &&
-          veryLateAlerts.map((alert) => (
-            <div
-              key={alert.orderId}
-              role="alert"
-              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', background: '#dc2626', color: '#fff', borderRadius: '12px', padding: '12px 16px', margin: '0 0 10px', fontWeight: 700 }}
-            >
-              <span>{t.kitchen.veryLate(alert.tableNumber, alert.cookingMinutes, alert.targetMinutes)}</span>
-              <button
-                type="button"
-                className="admin-sec-pill-btn"
-                onClick={() => setVeryLateAlerts((prev) => prev.filter((a) => a.orderId !== alert.orderId))}
-              >
-                {t.kitchen.dismiss}
-              </button>
+        {hasSidebar && (
+          <div className="admin-topbar-meta admin-topbar-meta-with-title">
+            <div className="admin-top-title-wrap admin-topbar-title">
+              <h1 className="admin-top-title">{topbarTitle}</h1>
             </div>
-          ))}
-        {staffAlerts.map((alert) => (
-          <div
-            key={alert.key}
-            role="alert"
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', background: BELL_ALERTS.has(alert.event) ? '#2563eb' : '#b45309', color: '#fff', borderRadius: '12px', padding: '12px 16px', margin: '0 0 10px', fontWeight: 700 }}
-          >
-            <span>{(t.alerts[alert.event] || ((table: string) => `${alert.event} ${table}`))(alert.tableNumber)}</span>
-            <button
-              type="button"
-              className="admin-sec-pill-btn"
-              onClick={() => setStaffAlerts((prev) => prev.filter((a) => a.key !== alert.key))}
-            >
-              {t.kitchen.dismiss}
-            </button>
+            <div className="admin-topbar-meta-right">
+              <BoardDatePill />
+              {staffRole && (
+                <div className="admin-account admin-topbar-account" aria-label={`Signed in as ${roleLabel(staffRole)}`}>
+                  <span
+                    className={`stf-avatar stf-avatar-${staffRole} ${isPro ? 'admin-avatar-pro-glow' : ''}`}
+                    aria-hidden="true"
+                  >
+                    {(staffUser?.full_name || roleLabel(staffRole))
+                      .split(/\s+/)
+                      .filter(Boolean)
+                      .slice(0, 2)
+                      .map((w) => w[0]?.toUpperCase())
+                      .join('')}
+                  </span>
+                  <span className="admin-account-text">
+                    <span className="admin-account-name">{staffUser?.full_name || roleLabel(staffRole)}</span>
+                    <span className="admin-account-role">{roleLabel(staffRole)}</span>
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
-        ))}
+        )}
         {staffRole === 'cashier' && isPro ? (
           <BillsScreen
             role={staffRole}
@@ -939,6 +1039,7 @@ export default function AdminDashboardPage() {
         ) : isManager && viewToShow === 'staff' ? (
           <AdminStaffModal
             asPage
+            hideTitle
             isOpen
             onClose={() => setActiveView('menu')}
             plan={planFromBackend}
@@ -948,6 +1049,7 @@ export default function AdminDashboardPage() {
         ) : isManager && viewToShow === 'tables' ? (
           <AdminTablesModal
             asPage
+            hideTitle
             isOpen
             onClose={() => setActiveView('menu')}
             restaurantSlug={slug}
@@ -957,12 +1059,15 @@ export default function AdminDashboardPage() {
         ) : isManager && viewToShow === 'settings' ? (
           <AdminSettingsModal
             asPage
+            hideTitle
             isOpen
             meta={meta}
             onClose={() => setActiveView('menu')}
             onSave={handleSaveSettings}
+            onPreviewColors={setPreviewColors}
             onResetToDefault={handleResetToDefault}
             showProTimings={isPro && isManager}
+            bell={bell}
             onTimingsSaved={(settings) => {
               setDefaultPrepMinutes(settings.default_prep_minutes);
               setBillTimings({ escalation: settings.bill_escalation_minutes, confirm: settings.confirm_reminder_minutes });
@@ -970,6 +1075,7 @@ export default function AdminDashboardPage() {
           />
         ) : isManager && isPro && viewToShow === 'alerts' ? (
           <DecisionsScreen
+            hideHeader
             currency={meta.currency || 'ETB'}
             refreshSignal={ordersChanged}
             kitchenOrders={kitchenOrders}
@@ -977,16 +1083,32 @@ export default function AdminDashboardPage() {
             billEscalationMinutes={billTimings.escalation}
             confirmReminderMinutes={billTimings.confirm}
             onLoaded={updateDecisionsCount}
+            onOpenLateDish={(tableNumber, orderId) => {
+              setFocusedKitchenTarget({ tableNumber, orderId, seq: Date.now() });
+              setActiveView('kitchen');
+            }}
+            onOpenUnpaidBill={(billId) => {
+              setFocusedBillTarget({ billId, seq: Date.now() });
+              setActiveView('bills');
+            }}
           />
         ) : isFinance && isPro && (viewToShow === 'finance' || viewToShow === 'reports') ? (
           // One Finance page; its Daily report tab keeps the old ?view=reports address, so a reload stays on it
           <FinancePage
+            hideTitle
             tab={viewToShow === 'reports' ? 'daily' : 'overview'}
             onTabChange={(tab) => setActiveView(tab === 'daily' ? 'reports' : 'finance')}
             currency={meta.currency || 'ETB'}
           />
         ) : isManager && isPro && viewToShow === 'bills' ? (
-          <BillsScreen role={staffRole} currency={meta.currency || 'ETB'} refreshSignal={ordersChanged} onBillsLoaded={dropResolvedBillAlerts} />
+          <BillsScreen
+            hideHeader
+            role={staffRole}
+            currency={meta.currency || 'ETB'}
+            refreshSignal={ordersChanged}
+            onBillsLoaded={dropResolvedBillAlerts}
+            focusBillTarget={focusedBillTarget}
+          />
         ) : staffRole === 'waiter' && isPro ? (
           <WaiterTablesScreen
             currency={meta.currency || 'ETB'}
@@ -1004,18 +1126,20 @@ export default function AdminDashboardPage() {
           <AdminRoleHome role={staffRole} fullName={staffUser?.full_name} onLogout={handleLogout} />
         ) : viewToShow === 'kitchen' && isPro ? (
           <ProKitchenBoard
+            hideHeader
             loading={!kitchenLoaded}
             orders={kitchenOrders}
             role={staffRole}
             bell={bell}
             onOrderStatusChange={handleKitchenOrderStatusChange}
             onCancelOrder={(orderId) => handleKitchenOrderStatusChange(orderId, 'cancelled')}
-            onOpenSoldOut={() => setIsSoldOutModalOpen(true)}
-            soldOutCount={soldOutCount}
+            tableWaiters={tableWaiters}
+            focusTarget={focusedKitchenTarget}
           />
         ) : viewToShow === 'kitchen' ? (
           /* ── Full Dashboard Kitchen Orders View ────────────────────────────── */
           <AdminKitchenView
+            hideTitle
             slug={slug}
             meta={meta!}
             orders={kitchenOrders}
@@ -1031,180 +1155,138 @@ export default function AdminDashboardPage() {
         ) : (
           /* ── Full Dashboard Menu Management View ───────────────────────────── */
           <>
-            {/* Top Navigation Bar: Title, and Tools */}
-            <div className="admin-top-nav">
-              <div className="admin-top-title-wrap">
-                <h1 className="admin-top-title">Dashboard</h1>
-                <p className="rpt-subtitle">Your menu: dishes, categories and what is sold out.</p>
+            {!hasSidebar && (
+              <div className="admin-top-nav">
+                <div className="admin-top-title-wrap">
+                  <h1 className="admin-top-title">Dashboard</h1>
+                </div>
+              </div>
+            )}
+
+            {/* ── Category Horizontal Strip with Cute Nav Buttons ──────────────── */}
+            <div className="admin-category-strip-wrap">
+              <div className="admin-section-header menu-categories-head">
+                <h2 className="admin-section-title">Categories</h2>
               </div>
 
-              {/* Right Action Tools */}
-              <div className="admin-top-tools">
-                {/* + Add Dish (GoMeal Style Primary Button) */}
+              <div className="admin-category-strip-row">
+                <div className="admin-category-carousel-wrap">
+                  {/* Cute Left Nav Arrow Button */}
+                  <button
+                    type="button"
+                    className={`admin-category-nav-btn admin-category-nav-left ${!canScrollLeft ? 'is-disabled' : ''}`}
+                    onClick={handleCategoryScrollLeft}
+                    aria-label="Previous categories"
+                    disabled={!canScrollLeft}
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+
+                  <div
+                    ref={categoryScrollRef}
+                    className="admin-category-scroll-row hide-scrollbar"
+                  >
+                    {/* All Dishes Category Card */}
+                    <AdminCategoryCard
+                      category={{ id: 'all', name: 'All Dishes' }}
+                      count={items.length}
+                      isActive={selectedCategory === 'all'}
+                      onClick={() => {
+                        setSelectedCategory('all');
+                        setStockFilter('all');
+                      }}
+                    />
+
+                    {/* Dynamic Restaurant Category Cards (filter out any 'all' category to prevent duplicate cards) */}
+                    {categories
+                      .filter((cat) => cat.id.toLowerCase() !== 'all' && cat.name.toLowerCase() !== 'all' && cat.name.toLowerCase() !== 'all dishes')
+                      .map((cat) => {
+                        const count = items.filter((it) => it.categoryId === cat.id).length;
+                        return (
+                          <AdminCategoryCard
+                            key={cat.id}
+                            category={cat}
+                            count={count}
+                            isActive={selectedCategory === cat.id}
+                            onClick={() => {
+                              setSelectedCategory(cat.id);
+                              setStockFilter('all');
+                            }}
+                            onEdit={(category) => setCategoryToEdit(category)}
+                            onDelete={(category) => setCategoryToDelete(category)}
+                          />
+                        );
+                      })}
+
+                    {/* Quick + Add Category Card */}
+                    <button
+                      type="button"
+                      className="admin-category-add-card"
+                      onClick={() => setIsCategoryModalOpen(true)}
+                      title="Add a new category"
+                    >
+                      <Plus size={24} />
+                      <span style={{ fontSize: '12px', fontWeight: 700 }}>Add Category</span>
+                    </button>
+                  </div>
+
+                  {/* Cute Right Nav Arrow Button */}
+                  <button
+                    type="button"
+                    className={`admin-category-nav-btn admin-category-nav-right ${!canScrollRight ? 'is-disabled' : ''}`}
+                    onClick={handleCategoryScrollRight}
+                    aria-label="Next categories"
+                    disabled={!canScrollRight}
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+
                 <button
                   type="button"
-                  className="admin-add-menu-btn"
+                  className="admin-add-menu-btn menu-categories-add-btn"
                   onClick={() => {
                     setEditingItem(null);
                     setIsDishModalOpen(true);
                   }}
                 >
-                  <Plus size={18} />
+                  <Plus size={16} />
                   <span>Add Dish</span>
-                </button>
-              </div>
-            </div>
-
-            {/* The menu at a glance */}
-            <div className="rpt-kpis menu-kpis" role="region" aria-label="Menu summary">
-              <KpiCard label="Dishes" value={items.length} hint="On the menu" icon={<UtensilsCrossed size={22} />} accent="primary" />
-              <KpiCard
-                label="In stock"
-                value={items.filter((it) => it.available !== false).length}
-                hint="Customers can order"
-                icon={<CheckCircle2 size={22} />}
-                accent="success"
-              />
-              <KpiCard
-                label="Sold out"
-                value={items.filter((it) => it.available === false).length}
-                hint="Hidden from ordering"
-                tone={items.some((it) => it.available === false) ? 'bad' : undefined}
-                icon={<XCircle size={22} />}
-                accent={items.some((it) => it.available === false) ? 'error' : 'grey'}
-              />
-              <KpiCard
-                label="Categories"
-                value={categories.filter((cat) => cat.id.toLowerCase() !== 'all' && cat.name.toLowerCase() !== 'all' && cat.name.toLowerCase() !== 'all dishes').length}
-                hint="Groups on the menu"
-                icon={<LayoutGrid size={22} />}
-                accent="info"
-              />
-            </div>
-
-            {/* ── Category Horizontal Strip with Cute Nav Buttons ──────────────── */}
-            <div className="admin-category-strip-wrap">
-              <div className="admin-section-header">
-                <h2 className="admin-section-title">Categories</h2>
-              </div>
-
-              <div className="admin-category-carousel-wrap">
-                {/* Cute Left Nav Arrow Button */}
-                <button
-                  type="button"
-                  className={`admin-category-nav-btn admin-category-nav-left ${!canScrollLeft ? 'is-disabled' : ''}`}
-                  onClick={handleCategoryScrollLeft}
-                  aria-label="Previous categories"
-                  disabled={!canScrollLeft}
-                >
-                  <ChevronLeft size={16} />
-                </button>
-
-                <div
-                  ref={categoryScrollRef}
-                  className="admin-category-scroll-row hide-scrollbar"
-                >
-                  {/* All Dishes Category Card */}
-                  <AdminCategoryCard
-                    category={{ id: 'all', name: 'All Dishes' }}
-                    count={items.length}
-                    isActive={selectedCategory === 'all'}
-                    onClick={() => {
-                      setSelectedCategory('all');
-                      setStockFilter('all');
-                    }}
-                  />
-
-                  {/* Dynamic Restaurant Category Cards (filter out any 'all' category to prevent duplicate cards) */}
-                  {categories
-                    .filter((cat) => cat.id.toLowerCase() !== 'all' && cat.name.toLowerCase() !== 'all' && cat.name.toLowerCase() !== 'all dishes')
-                    .map((cat) => {
-                      const count = items.filter((it) => it.categoryId === cat.id).length;
-                      return (
-                        <AdminCategoryCard
-                          key={cat.id}
-                          category={cat}
-                          count={count}
-                          isActive={selectedCategory === cat.id}
-                          onClick={() => {
-                            setSelectedCategory(cat.id);
-                            setStockFilter('all');
-                          }}
-                          onEdit={(category) => setCategoryToEdit(category)}
-                          onDelete={(category) => setCategoryToDelete(category)}
-                        />
-                      );
-                    })}
-
-                  {/* Quick + Add Category Card */}
-                  <button
-                    type="button"
-                    className="admin-category-add-card"
-                    onClick={() => setIsCategoryModalOpen(true)}
-                    title="Add a new category"
-                  >
-                    <Plus size={24} />
-                    <span style={{ fontSize: '12px', fontWeight: 700 }}>Add Category</span>
-                  </button>
-                </div>
-
-                {/* Cute Right Nav Arrow Button */}
-                <button
-                  type="button"
-                  className={`admin-category-nav-btn admin-category-nav-right ${!canScrollRight ? 'is-disabled' : ''}`}
-                  onClick={handleCategoryScrollRight}
-                  aria-label="Next categories"
-                  disabled={!canScrollRight}
-                >
-                  <ChevronRight size={16} />
                 </button>
               </div>
             </div>
 
             {/* ── Dishes Cards Grid Section ─────────────────────────────────────── */}
             <div>
-              <div className="admin-section-header menu-dishes-head">
-                <div className="menu-dishes-title">
-                  <h2 className="admin-section-title" style={{ margin: 0 }}>
-                    {selectedCategory === 'all'
-                      ? 'All Dishes'
-                      : categoryNameMap.get(selectedCategory) || 'Dishes'}{' '}
-                    ({stockFilter === 'all' && !searchQuery ? catTotalCount : filteredItems.length})
-                  </h2>
-
+              <div className="menu-toolbar">
+                {/* Stock filter scoped to the selected category: tabs with a count each */}
+                <div className="kb-tabs" role="group" aria-label="Show">
+                  {(
+                    [
+                      { id: 'all', label: 'All', count: catTotalCount },
+                      { id: 'in-stock', label: 'In stock', count: catInStockCount },
+                      { id: 'out-of-stock', label: 'Sold out', count: catSoldOutCount },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      className={`kb-tab ${stockFilter === tab.id ? 'is-active' : ''}`}
+                      aria-pressed={stockFilter === tab.id}
+                      onClick={() => setStockFilter(tab.id)}
+                    >
+                      <span>{tab.label}</span>
+                      <span className="kb-tab-count">{tab.count}</span>
+                    </button>
+                  ))}
                 </div>
 
-                <div className="menu-toolbar">
-                  {/* Stock filter scoped to the selected category: tabs with a count each */}
-                  <div className="menu-tabs" role="group" aria-label="Show">
-                    {(
-                      [
-                        { id: 'all', label: 'All', count: catTotalCount, tone: 'grey' },
-                        { id: 'in-stock', label: 'In stock', count: catInStockCount, tone: 'success' },
-                        { id: 'out-of-stock', label: 'Sold out', count: catSoldOutCount, tone: 'error' },
-                      ] as const
-                    ).map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        className={`menu-tab ${stockFilter === tab.id ? 'menu-tab-on' : ''}`}
-                        aria-pressed={stockFilter === tab.id}
-                        onClick={() => setStockFilter(tab.id)}
-                      >
-                        {tab.label}
-                        <span className={`menu-tab-count menu-tab-count-${tab.tone}`}>{tab.count}</span>
-                      </button>
-                    ))}
-                  </div>
-
-                  <SearchBar
-                    value={searchQuery}
-                    onChange={setSearchQuery}
-                    placeholder="Search dishes..."
-                    variant="admin"
-                    style={{ width: '360px', maxWidth: '100%' }}
-                  />
-                </div>
+                <SearchBar
+                  value={searchQuery}
+                  onChange={setSearchQuery}
+                  placeholder="Search dishes..."
+                  variant="admin"
+                />
               </div>
 
               {/* Dish Cards Grid */}
@@ -1274,7 +1356,7 @@ export default function AdminDashboardPage() {
                       }}
                       onDelete={() => setItemToDelete(dish)}
                       onUpdatePrice={handleUpdatePrice}
-                      showPrepTime={isPro}
+                      showPrepTime
                       onToggleStock={handleToggleStock}
                     />
                   ))}
@@ -1297,7 +1379,7 @@ export default function AdminDashboardPage() {
           setEditingItem(null);
         }}
         onSave={handleSaveItem}
-        showPrepTime={isPro}
+        showPrepTime
         defaultPrepMinutes={defaultPrepMinutes}
       />
 
@@ -1358,10 +1440,44 @@ export default function AdminDashboardPage() {
         onClose={() => setCategoryToDelete(null)}
       />
 
-      {/* Floating Toast Notification */}
-      {toastMessage && (
-        <div className="admin-toast">
-          <span>{toastMessage}</span>
+      {/* Bottom-Right Floating Notification Stack */}
+      {((isManager && veryLateAlerts.length > 0) || staffAlerts.length > 0 || toastState) && (
+        <div className="admin-notice-stack">
+          {isManager &&
+            veryLateAlerts.map((alert) => (
+              <NoticeBanner
+                key={alert.orderId}
+                tone="error"
+                message={t.kitchen.veryLate(alert.tableNumber, alert.cookingMinutes, alert.targetMinutes)}
+                onDismiss={() => {
+                  dismissedAlertsRef.current.add(`late:${alert.orderId}`);
+                  setVeryLateAlerts((prev) => prev.filter((a) => a.orderId !== alert.orderId));
+                }}
+              />
+            ))}
+          {staffAlerts.map((alert) => (
+            <NoticeBanner
+              key={alert.key}
+              tone={staffAlertTone(alert.event)}
+              message={(t.alerts[alert.event] || ((table: string) => `${alert.event} ${table}`))(alert.tableNumber)}
+              onDismiss={() => {
+                dismissedAlertsRef.current.add(alert.key);
+                setStaffAlerts((prev) => prev.filter((a) => a.key !== alert.key));
+              }}
+            />
+          ))}
+          {toastState && (() => {
+            const notice = parseToastNotice(toastState.text);
+            return (
+              <NoticeBanner
+                key={toastState.key}
+                tone={notice.tone}
+                message={notice.message}
+                onDismiss={() => setToastState(null)}
+                role="status"
+              />
+            );
+          })()}
         </div>
       )}
 

@@ -175,6 +175,7 @@ func (r *orderRepository) ListActiveByTenant(ctx context.Context, tenantID uuid.
 			ServedAt:          converter.PgToTimePtr(row.ServedAt),
 			ServedBy:          converter.PgToUUIDPtr(row.ServedBy),
 			RemakeOf:          converter.PgToUUIDPtr(row.RemakeOf),
+			WaiterName:        row.WaiterName,
 		}
 		orderMap[id] = &orders[i]
 	}

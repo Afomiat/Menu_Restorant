@@ -1,20 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { UtensilsCrossed, Sparkles, ChefHat, X, QrCode, LogOut, Settings, LayoutGrid, Rows3, Users, Receipt, AlertTriangle, TrendingUp, ChevronDown } from 'lucide-react';
+import { UtensilsCrossed, Sparkles, ChefHat, X, QrCode, LogOut, Settings, Users, Receipt, AlertTriangle, TrendingUp, ChevronDown } from 'lucide-react';
 import type { RestaurantMeta, StaffRole } from '../types';
-import { PLAN_INFO, hasPlan } from '../utils/plan';
-import { canManage, canUseKitchen, canViewFinance, roleLabel } from '../utils/roles';
+import { hasPlan } from '../utils/plan';
+import { canManage, canUseKitchen, canViewFinance } from '../utils/roles';
 import { t } from '../i18n/en';
-
-type MenuDesign = NonNullable<RestaurantMeta['template']>;
 
 export type { AdminView } from '../utils/adminViews';
 import type { AdminView } from '../utils/adminViews';
-
-// The two customer menu designs a restaurant can switch between
-const MENU_DESIGNS: { id: MenuDesign; label: string; Icon: typeof LayoutGrid }[] = [
-  { id: 'modern', label: 'Modern', Icon: LayoutGrid },
-  { id: 'classic', label: 'Classic', Icon: Rows3 },
-];
 
 interface AdminSidebarProps {
   meta: RestaurantMeta;
@@ -29,7 +21,6 @@ interface AdminSidebarProps {
   onOpenSettings?: () => void;
   onOpenStaff?: () => void;
   onLogout?: () => void;
-  onChangeDesign?: (design: MenuDesign) => void;
   isMobileOpen?: boolean;
   onCloseMobile?: () => void;
   /** The signed-in staff member's role; each role only sees what it may use. Defaults to manager. */
@@ -50,11 +41,9 @@ export default function AdminSidebar({
   onOpenSettings,
   onOpenStaff,
   onLogout,
-  onChangeDesign,
   isMobileOpen = false,
   onCloseMobile,
   role = 'manager',
-  fullName,
 }: AdminSidebarProps) {
   const isManager = canManage(role);
   const isFinance = canViewFinance(role);
@@ -71,8 +60,6 @@ export default function AdminSidebar({
       return next;
     });
   const displayName = meta.name || 'Azai';
-  // Same rule the customer menu uses: anything but 'modern' shows the classic design
-  const currentDesign: MenuDesign = meta.template === 'modern' ? 'modern' : 'classic';
 
   const handleMenuClick = () => {
     if (onSelectView) {
@@ -112,24 +99,9 @@ export default function AdminSidebar({
         <div>
           {/* Brand Logo & Mobile Close Button */}
           <div className="admin-sidebar-brand" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <span className="admin-sidebar-logo-text">
-                {displayName}
-                <span className="admin-sidebar-logo-dot">.</span>
-              </span>
-              <span
-                style={{
-                  fontSize: '10px',
-                  fontWeight: 800,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.6px',
-                  color: PLAN_INFO[meta?.plan ?? 'basic'].color,
-                  marginTop: '1px',
-                }}
-              >
-                {PLAN_INFO[meta?.plan ?? 'basic'].icon} {PLAN_INFO[meta?.plan ?? 'basic'].label} Plan
-              </span>
-            </div>
+            <span className="admin-sidebar-logo-text">
+              {displayName}
+            </span>
 
             {/* Mobile Close Button */}
             <button
@@ -141,24 +113,6 @@ export default function AdminSidebar({
               <X size={20} />
             </button>
           </div>
-
-          {/* Who is signed in: whose dashboard this is */}
-          {role && (
-            <div className="admin-account" aria-label={`Signed in as ${roleLabel(role)}`}>
-              <span className={`stf-avatar stf-avatar-${role}`} aria-hidden="true">
-                {(fullName || roleLabel(role))
-                  .split(/\s+/)
-                  .filter(Boolean)
-                  .slice(0, 2)
-                  .map((w) => w[0]?.toUpperCase())
-                  .join('')}
-              </span>
-              <span className="admin-account-text">
-                <span className="admin-account-name">{fullName || roleLabel(role)}</span>
-                <span className="admin-account-role">{roleLabel(role)}</span>
-              </span>
-            </div>
-          )}
 
           {/* Clean Navigation Items pushed down with 150px gap on desktop */}
           <nav className="admin-sidebar-nav">
@@ -198,17 +152,7 @@ export default function AdminSidebar({
                     PLUS
                   </span>
                 ) : activeOrdersCount > 0 ? (
-                  <span
-                    style={{
-                      backgroundColor: activeView === 'kitchen' ? '#ffffff' : 'var(--admin-primary, #ff5a36)',
-                      color: activeView === 'kitchen' ? 'var(--admin-primary, #ff5a36)' : '#ffffff',
-                      fontSize: '11px',
-                      fontWeight: 800,
-                      padding: '2px 8px',
-                      borderRadius: '999px',
-                      boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
-                    }}
-                  >
+                  <span className="admin-nav-count-badge">
                     {activeOrdersCount}
                   </span>
                 ) : null}
@@ -246,15 +190,7 @@ export default function AdminSidebar({
                     <span
                       data-testid="alerts-count"
                       aria-label={`${alertsCount} waiting`}
-                      style={{
-                        backgroundColor: activeView === 'alerts' ? '#ffffff' : 'var(--admin-primary, #ff5a36)',
-                        color: activeView === 'alerts' ? 'var(--admin-primary, #ff5a36)' : '#ffffff',
-                        fontSize: '11px',
-                        fontWeight: 800,
-                        padding: '2px 8px',
-                        borderRadius: '999px',
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
-                      }}
+                      className="admin-nav-count-badge"
                     >
                       {alertsCount}
                     </span>
@@ -372,23 +308,6 @@ export default function AdminSidebar({
               Menu Status: Live
             </div>
           </div>
-          {isManager && onChangeDesign && (
-            <div className="admin-design-switch" role="radiogroup" aria-label="Menu design">
-              {MENU_DESIGNS.map(({ id, label, Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={currentDesign === id}
-                  className={`admin-design-option ${currentDesign === id ? 'active' : ''}`}
-                  onClick={() => onChangeDesign(id)}
-                >
-                  <Icon size={14} />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
-          )}
           <a href={`/${slug}`} target="_blank" rel="noreferrer" className="admin-sidebar-banner-btn admin-banner-view">
             View Menu
           </a>

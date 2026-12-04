@@ -8,7 +8,9 @@ export async function fetchFinanceSummary(from: string, to: string): Promise<Fin
   return (await apiClient.get<{ data: FinanceSummary }>(`/admin/finance/summary${query}`)).data;
 }
 
-export async function fetchFinanceTrend(from: string, to: string, groupBy: 'day' | 'week' = 'day'): Promise<TrendPoint[]> {
+export type TrendGroupBy = 'day' | 'week' | 'month' | 'year';
+
+export async function fetchFinanceTrend(from: string, to: string, groupBy: TrendGroupBy = 'day'): Promise<TrendPoint[]> {
   const query = `?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&group=${encodeURIComponent(groupBy)}`;
   return (await apiClient.get<{ data: TrendPoint[] }>(`/admin/finance/trend${query}`)).data;
 }

@@ -63,6 +63,7 @@ type Bill struct {
 	CollectedAt *time.Time    `json:"collected_at"`
 	ConfirmedBy *uuid.UUID    `json:"confirmed_by"`
 	ConfirmedAt *time.Time    `json:"confirmed_at"`
+	CashierName string        `json:"cashier_name"`
 	CreatedAt   time.Time     `json:"created_at"`
 	ClosedAt    *time.Time    `json:"closed_at"`
 	Payments    []BillPayment `json:"payments"`
@@ -152,7 +153,6 @@ type BillUsecase interface {
 	List(ctx context.Context, actor Actor, tenantID uuid.UUID) ([]Bill, error)
 	// RequestByCustomer is the customer's "Ask for the bill" button
 	RequestByCustomer(ctx context.Context, tenantID uuid.UUID, tableNumber string) (*Bill, error)
-	Request(ctx context.Context, actor Actor, tenantID, billID uuid.UUID) (*Bill, error)
 	Collect(ctx context.Context, actor Actor, tenantID, billID uuid.UUID, input CollectInput) (*Bill, error)
 	Confirm(ctx context.Context, actor Actor, tenantID, billID uuid.UUID) (*Bill, error)
 	Move(ctx context.Context, actor Actor, tenantID, billID uuid.UUID, toTableNumber string) (*Bill, error)

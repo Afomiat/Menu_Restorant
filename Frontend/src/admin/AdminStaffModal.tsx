@@ -1,13 +1,14 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { X, Users, UserPlus, KeyRound, Pencil, Power } from 'lucide-react';
-import type { PlanTier, StaffMember, StaffRole } from '../types';
-import { createStaff, fetchStaff, updateStaff, type StaffChanges } from '../services/staffService';
+import { X, Users, Plus, KeyRound, Pencil, Power } from 'lucide-react';
+import type { PlanTier, StaffMember } from '../types';
+import { fetchStaff, updateStaff, type StaffChanges } from '../services/staffService';
 import { hasPlan } from '../utils/plan';
 import { BusyButton, SkeletonBlocks } from './Loading';
 import AdminPageShell from './AdminPageShell';
 import { STAFF_ROLES, roleLabel } from '../utils/roles';
 import { t } from '../i18n/en';
 import Select from './Select';
+import AdminAddStaffModal from './AdminAddStaffModal';
 
 const ROLE_OPTIONS = STAFF_ROLES.map((role) => ({ value: role, label: roleLabel(role) }));
 
@@ -16,23 +17,21 @@ interface AdminStaffModalProps {
   onClose: () => void;
   /** Shown as its own dashboard page instead of a dialog. */
   asPage?: boolean;
+  /** Omit the inner page title when the dashboard top bar already shows it. */
+  hideTitle?: boolean;
   plan: PlanTier;
   /** The signed-in manager; they cannot change their own role or turn themselves off. */
   currentUserId?: string;
   onToast?: (message: string) => void;
 }
 
-const emptyForm = { full_name: '', phone: '', email: '', password: '', role: 'waiter' as StaffRole };
-
-export default function AdminStaffModal({ isOpen, onClose, plan, currentUserId, onToast, asPage = false }: AdminStaffModalProps) {
+export default function AdminStaffModal({ isOpen, onClose, plan, currentUserId, onToast, asPage = false, hideTitle = false }: AdminStaffModalProps) {
   const [staff, setStaff] = useState<StaffMember[]>([]);
   // Which accounts the list shows: everyone, only those who can sign in, or only those turned off
   const [show, setShow] = useState<'all' | 'active' | 'off'>('all');
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
-  const [form, setForm] = useState(emptyForm);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [isAdding, setIsAdding] = useState(false);
+  const [isAddOpen, setIsAddOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   // What the busy row is saving ('active', 'password', 'edit'), so only that button spins
   const [busyKind, setBusyKind] = useState<string | null>(null);
@@ -57,8 +56,7 @@ export default function AdminStaffModal({ isOpen, onClose, plan, currentUserId, 
 
   useEffect(() => {
     if (!isOpen) {
-      setForm(emptyForm);
-      setFormError(null);
+      setIsAddOpen(false);
       setPasswordFor(null);
       setNewPassword('');
       setEditFor(null);
@@ -69,20 +67,10 @@ export default function AdminStaffModal({ isOpen, onClose, plan, currentUserId, 
 
   const replace = (updated: StaffMember) => setStaff((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
 
-  const handleAdd = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsAdding(true);
-    setFormError(null);
-    try {
-      const created = await createStaff({ ...form, email: form.email.trim() || undefined });
-      setStaff((prev) => [...prev, created]);
-      setForm(emptyForm);
-      onToast?.(t.staff.added(created.full_name));
-    } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : 'Failed to add staff member');
-    } finally {
-      setIsAdding(false);
-    }
+  const handleAdded = (created: StaffMember) => {
+    setStaff((prev) => [...prev, created]);
+    setIsAddOpen(false);
+    onToast?.(t.staff.added(created.full_name));
   };
 
   const handleChange = async (member: StaffMember, changes: StaffChanges, toast: string) => {
@@ -151,7 +139,7 @@ export default function AdminStaffModal({ isOpen, onClose, plan, currentUserId, 
 
   const frame = (content: ReactNode) =>
     asPage ? (
-      <AdminPageShell title={t.staff.title} subtitle={t.staff.pageSubtitle} maxWidth={1200} bare>
+      <AdminPageShell title={t.staff.title} subtitle={t.staff.pageSubtitle} hideTitle={hideTitle} maxWidth={1200} bare>
         {content}
       </AdminPageShell>
     ) : (
@@ -166,7 +154,7 @@ export default function AdminStaffModal({ isOpen, onClose, plan, currentUserId, 
         >
           <div className="admin-modal-header">
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Users size={20} color="var(--admin-primary)" />
+              <Users size={20} color="var(--admin-secondary)" />
               <h3 className="admin-modal-title">{t.staff.title}</h3>
             </div>
             <button type="button" className="admin-modal-close-btn" onClick={onClose} aria-label="Close modal">
@@ -192,39 +180,36 @@ export default function AdminStaffModal({ isOpen, onClose, plan, currentUserId, 
                 </p>
               )}
 
-
-              <div className={asPage ? 'stf-layout' : undefined}>
-              <section className={asPage ? 'rpt-panel' : undefined} aria-label={t.staff.team}>
-              {asPage && (
-                <div className="stf-head">
-                  <div>
-                    <h2 className="rpt-panel-title">{t.staff.team}</h2>
-                    {!loading && staff.length > 0 && <p className="stf-summary">{teamSummary(staff)}</p>}
+              <div className="stf-toolbar">
+                {asPage && !loading && staff.length > 0 && (
+                  <div className="kb-tabs" role="group" aria-label="Show">
+                    {(
+                      [
+                        { id: 'all', label: 'All', count: staff.length },
+                        { id: 'active', label: t.staff.active, count: staff.filter((m) => m.is_active).length },
+                        { id: 'off', label: t.staff.inactive, count: staff.filter((m) => !m.is_active).length },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        className={`kb-tab ${show === tab.id ? 'is-active' : ''}`}
+                        aria-pressed={show === tab.id}
+                        onClick={() => setShow(tab.id)}
+                      >
+                        <span>{tab.label}</span>
+                        <span className="kb-tab-count">{tab.count}</span>
+                      </button>
+                    ))}
                   </div>
-                  {!loading && staff.length > 0 && (
-                    <div className="menu-tabs stf-tabs" role="group" aria-label="Show">
-                      {(
-                        [
-                          { id: 'all', label: 'All', count: staff.length, tone: 'grey' },
-                          { id: 'active', label: t.staff.active, count: staff.filter((m) => m.is_active).length, tone: 'success' },
-                          { id: 'off', label: t.staff.inactive, count: staff.filter((m) => !m.is_active).length, tone: 'error' },
-                        ] as const
-                      ).map((tab) => (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          className={`menu-tab ${show === tab.id ? 'menu-tab-on' : ''}`}
-                          aria-pressed={show === tab.id}
-                          onClick={() => setShow(tab.id)}
-                        >
-                          {tab.label}
-                          <span className={`menu-tab-count menu-tab-count-${tab.tone}`}>{tab.count}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+                )}
+                <button type="button" className="admin-add-menu-btn menu-categories-add-btn stf-add-btn" onClick={() => setIsAddOpen(true)}>
+                  <Plus size={16} />
+                  <span>{t.staff.addButton}</span>
+                </button>
+              </div>
+
+              <section className={asPage ? 'rpt-panel' : undefined} aria-label={t.staff.team}>
               {!asPage && !loading && staff.length > 0 && <p className="stf-summary">{teamSummary(staff)}</p>}
               {loading ? (
                 <SkeletonBlocks sections={[{ kind: 'rows', count: 5 }]} label={t.staff.loading} />
@@ -383,66 +368,7 @@ export default function AdminStaffModal({ isOpen, onClose, plan, currentUserId, 
 
               </section>
 
-              <form onSubmit={handleAdd} aria-label={t.staff.addTitle} className={asPage ? 'rpt-panel stf-add' : undefined} style={asPage ? undefined : { borderTop: '1px solid #E9ECEE', paddingTop: '16px' }}>
-                <h2 className="rpt-panel-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <UserPlus size={18} /> {t.staff.addTitle}
-                </h2>
-                <div className="stf-fields">
-                  <label className="admin-input-label">
-                    {t.staff.fullName}
-                    <input
-                      className="admin-input-control"
-                      required
-                      value={form.full_name}
-                      onChange={(e) => setForm({ ...form, full_name: e.target.value })}
-                    />
-                  </label>
-                  <label className="admin-input-label">
-                    {t.staff.phone}
-                    <input
-                      className="admin-input-control"
-                      type="tel"
-                      required
-                      placeholder={t.staff.phonePlaceholder}
-                      value={form.phone}
-                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                    />
-                  </label>
-                  <label className="admin-input-label">
-                    {t.staff.email}
-                    <input
-                      className="admin-input-control"
-                      type="email"
-                      value={form.email}
-                      onChange={(e) => setForm({ ...form, email: e.target.value })}
-                    />
-                  </label>
-                  <label className="admin-input-label">
-                    {t.staff.password}
-                    <input
-                      className="admin-input-control"
-                      type="text"
-                      required
-                      value={form.password}
-                      onChange={(e) => setForm({ ...form, password: e.target.value })}
-                    />
-                  </label>
-                  <label className="admin-input-label">
-                    {t.staff.role}
-                    <Select value={form.role} options={ROLE_OPTIONS} onChange={(role) => setForm({ ...form, role })} />
-                  </label>
-                </div>
-                <p style={{ fontSize: '13px', color: '#637381', margin: '10px 0' }}>{t.staff.passwordHint}</p>
-                {formError && (
-                  <p role="alert" style={{ color: '#dc2626', fontSize: '14px', margin: '0 0 8px' }}>
-                    {formError}
-                  </p>
-                )}
-                <BusyButton type="submit" className="admin-save-pill-btn" busy={isAdding}>
-                  {isAdding ? t.staff.adding : t.staff.add}
-                </BusyButton>
-              </form>
-              </div>
+              {isAddOpen && <AdminAddStaffModal onClose={() => setIsAddOpen(false)} onAdded={handleAdded} />}
             </>
           )}
         </div>

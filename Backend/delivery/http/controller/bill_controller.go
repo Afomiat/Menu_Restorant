@@ -65,13 +65,6 @@ func (ctrl *BillController) ListBills(c *gin.Context) {
     c.JSON(http.StatusOK, gin.H{"data": bills})
 }
 
-// RequestBill handles POST /api/v1/admin/bills/:id/request (the waiter, for the customer)
-func (ctrl *BillController) RequestBill(c *gin.Context) {
-    ctrl.billAction(c, func(actor domain.Actor, tenantID, billID uuid.UUID) (*domain.Bill, error) {
-        return ctrl.billUsecase.Request(c.Request.Context(), actor, tenantID, billID)
-    })
-}
-
 // Collect handles POST /api/v1/admin/bills/:id/collect
 func (ctrl *BillController) Collect(c *gin.Context) {
     var req struct {

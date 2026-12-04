@@ -14,6 +14,7 @@ function audioContextClass(): AudioContextCtor | undefined {
 export function useBell() {
   const ctxRef = useRef<AudioContext | null>(null);
   const [enabled, setEnabled] = useState(false);
+  const enabledRef = useRef(false);
 
   const enable = useCallback(async () => {
     const Ctx = audioContextClass();
@@ -21,6 +22,7 @@ export function useBell() {
     try {
       if (!ctxRef.current) ctxRef.current = new Ctx();
       await ctxRef.current.resume?.();
+      enabledRef.current = true;
       setEnabled(true);
       return true;
     } catch {
@@ -28,10 +30,16 @@ export function useBell() {
     }
   }, []);
 
+  const disable = useCallback(() => {
+    enabledRef.current = false;
+    setEnabled(false);
+    ctxRef.current?.suspend?.().catch(() => {});
+  }, []);
+
   /** Two short tones; 'alert' is lower and repeats, for things that are late. */
   const ring = useCallback((kind: 'bell' | 'alert' = 'bell') => {
     const ctx = ctxRef.current;
-    if (!ctx) return;
+    if (!enabledRef.current || !ctx) return;
     try {
       const notes = kind === 'alert' ? [440, 330, 440, 330] : [880, 1175];
       notes.forEach((freq, i) => {
@@ -52,5 +60,5 @@ export function useBell() {
     }
   }, []);
 
-  return { enabled, enable, ring };
+  return { enabled, enable, disable, ring };
 }

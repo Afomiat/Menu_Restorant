@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BellRing, CheckCircle2, ConciergeBell, LogOut, Receipt, Volume2, Wallet, X, Armchair } from 'lucide-react';
+import { CheckCircle2, ConciergeBell, LogOut, Receipt, Volume2, Wallet, Armchair } from 'lucide-react';
+import NoticeBanner from './NoticeBanner';
 import KpiCard from './KpiCard';
 import type { BackendOrder, Bill, TableOrders } from '../types';
 import { fetchMyTables, updateAdminOrderStatus } from '../services/orderService';
@@ -10,6 +11,7 @@ import DishProblemButton from './DishProblemButton';
 import PushButton from './PushButton';
 import SoldOutButton from './SoldOutButton';
 import { BusyButton, SkeletonBlocks } from './Loading';
+import { BoardDatePill } from './AdminPageShell';
 import { formatPrice } from '../utils/currency';
 import { t } from '../i18n/en';
 import { billsSignature, isServed, tableState, type TableState } from '../utils/orderBoards';
@@ -129,6 +131,7 @@ export default function WaiterTablesScreen({
           </p>
         </div>
         <div className="wt-actions">
+          <BoardDatePill />
           {onOpenSoldOut && <SoldOutButton count={soldOutCount} onClick={onOpenSoldOut} />}
           {!bell.enabled && (
             <button type="button" className="admin-save-pill-btn" onClick={() => bell.enable()}>
@@ -144,16 +147,18 @@ export default function WaiterTablesScreen({
       <ShiftBar role="waiter" currency={currency} refreshSignal={billsSignature(bills)} />
       <PushButton />
 
-      {readyAlerts.map((alert) => (
-        <div key={alert.orderId} role="alert" className="wt-ready-banner">
-          <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <BellRing size={18} /> {t.waiter.readyBanner(alert.tableNumber)}
-          </span>
-          <button type="button" onClick={() => onDismissAlert(alert.orderId)} aria-label={t.kitchen.dismiss} className="wt-banner-close">
-            <X size={18} />
-          </button>
+      {readyAlerts.length > 0 && (
+        <div className="admin-notice-stack">
+          {readyAlerts.map((alert) => (
+            <NoticeBanner
+              key={alert.orderId}
+              tone="success"
+              message={t.waiter.readyBanner(alert.tableNumber)}
+              onDismiss={() => onDismissAlert(alert.orderId)}
+            />
+          ))}
         </div>
-      ))}
+      )}
 
       {error && <p role="status" className="fin-error">{error}</p>}
 

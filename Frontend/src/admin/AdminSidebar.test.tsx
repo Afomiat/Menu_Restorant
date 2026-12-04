@@ -7,52 +7,17 @@ const baseMeta: RestaurantMeta = { name: 'Aura', tagline: '', themeColor: '#c9a8
 
 afterEach(cleanup);
 
-function designOption(name: 'Modern' | 'Classic') {
-  return screen.getByRole('radio', { name });
-}
-
 describe('AdminSidebar menu design switch', () => {
-  it('marks the restaurant’s current design as selected', () => {
-    render(<AdminSidebar meta={{ ...baseMeta, template: 'modern' }} slug="aura" onChangeDesign={vi.fn()} />);
-
-    expect(designOption('Modern').getAttribute('aria-checked')).toBe('true');
-    expect(designOption('Classic').getAttribute('aria-checked')).toBe('false');
-  });
-
-  it('treats a menu without a design as Classic, like the customer menu does', () => {
-    render(<AdminSidebar meta={baseMeta} slug="aura" onChangeDesign={vi.fn()} />);
-
-    expect(designOption('Classic').getAttribute('aria-checked')).toBe('true');
-  });
-
-  it('reports the design the manager picks', () => {
-    const onChangeDesign = vi.fn();
-    render(<AdminSidebar meta={{ ...baseMeta, template: 'classic' }} slug="aura" onChangeDesign={onChangeDesign} />);
-
-    fireEvent.click(designOption('Modern'));
-
-    expect(onChangeDesign).toHaveBeenCalledTimes(1);
-    expect(onChangeDesign).toHaveBeenCalledWith('modern');
-  });
-
-  it('hides the switch when the page cannot change the design', () => {
-    render(<AdminSidebar meta={baseMeta} slug="aura" />);
+  it('does not expose the Modern/Classic design switch to restaurant staff', () => {
+    render(<AdminSidebar meta={{ ...baseMeta, template: 'modern' }} slug="aura" />);
 
     expect(screen.queryByRole('radiogroup', { name: 'Menu design' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Modern' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Classic' })).toBeNull();
   });
 });
 
 describe('AdminSidebar plan badge', () => {
-  it.each([
-    ['basic', '⚡ Basic Plan'],
-    ['plus', '👑 Plus Plan'],
-    ['pro', '💎 Pro Plan'],
-  ] as const)('shows the %s plan', (plan, label) => {
-    render(<AdminSidebar meta={{ ...baseMeta, plan }} slug="aura" />);
-
-    expect(screen.getByText(label)).toBeTruthy();
-  });
-
   it('marks Kitchen Orders as a Plus feature only on Basic', () => {
     render(<AdminSidebar meta={{ ...baseMeta, plan: 'basic' }} slug="aura" />);
     expect(screen.getByText('PLUS')).toBeTruthy();
@@ -67,10 +32,10 @@ describe('AdminSidebar by role', () => {
   const navItems = () => Array.from(document.querySelectorAll('.admin-nav-item')).map((el) => el.textContent?.trim());
 
   it('shows a manager everything, with Staff marked PRO below the Pro plan', () => {
-    render(<AdminSidebar meta={{ ...baseMeta, plan: 'plus' }} slug="aura" onOpenStaff={vi.fn()} onOpenSettings={vi.fn()} onLogout={vi.fn()} onChangeDesign={vi.fn()} role="manager" />);
+    render(<AdminSidebar meta={{ ...baseMeta, plan: 'plus' }} slug="aura" onOpenStaff={vi.fn()} onOpenSettings={vi.fn()} onLogout={vi.fn()} role="manager" />);
 
     expect(navItems()).toEqual(['Dashboard', 'Kitchen Orders', 'StaffPRO', 'Tables & QR Codes', 'Settings', 'Sign Out']);
-    expect(screen.getByRole('radiogroup', { name: 'Menu design' })).toBeTruthy();
+    expect(screen.queryByRole('radiogroup', { name: 'Menu design' })).toBeNull();
   });
 
   it('drops the PRO mark on the Pro plan and opens the Staff screen', () => {
@@ -83,7 +48,7 @@ describe('AdminSidebar by role', () => {
   });
 
   it('shows a chef only the kitchen and sign out', () => {
-    render(<AdminSidebar meta={{ ...baseMeta, plan: 'pro' }} slug="aura" onOpenStaff={vi.fn()} onOpenSettings={vi.fn()} onLogout={vi.fn()} onChangeDesign={vi.fn()} role="chef" />);
+    render(<AdminSidebar meta={{ ...baseMeta, plan: 'pro' }} slug="aura" onOpenStaff={vi.fn()} onOpenSettings={vi.fn()} onLogout={vi.fn()} role="chef" />);
 
     expect(navItems()).toEqual(['Kitchen Orders', 'Sign Out']);
     expect(screen.queryByRole('radiogroup', { name: 'Menu design' })).toBeNull();

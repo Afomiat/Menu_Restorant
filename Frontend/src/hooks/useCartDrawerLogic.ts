@@ -75,6 +75,12 @@ export function useCartDrawerLogic({
     [placedOrders]
   );
 
+  // Sum prep minutes across all cart items (matches backend PlaceOrder target_minutes calculation)
+  const estimatedPrepMinutes = useMemo(
+    () => cart.reduce((sum, entry) => sum + (entry.item.prepMinutes ?? 15) * entry.quantity, 0),
+    [cart]
+  );
+
   const handlePlaceOrderClick = async () => {
     if (isSubmitting) return;
 
@@ -116,6 +122,7 @@ export function useCartDrawerLogic({
     totalPlacedCount,
     subtotal,
     placedTotal,
+    estimatedPrepMinutes,
     getItemTotalPrice,
     handlePlaceOrderClick,
     isTableVerified,

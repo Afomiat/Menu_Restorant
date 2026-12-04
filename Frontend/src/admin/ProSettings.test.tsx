@@ -178,7 +178,9 @@ describe('Pro timings', () => {
 
     expect(screen.getByRole('region', { name: 'Restaurant' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Location & hours' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Appearance' }));
     expect(screen.getByRole('region', { name: 'Logo, banner & colour' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Timings' }));
     expect(await screen.findByLabelText('Default prep time')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save Settings' })).toBeTruthy();
   });
@@ -256,6 +258,30 @@ describe('Pro timings', () => {
 
     expect((await screen.findByRole('alert')).textContent).toBe('Something went wrong on the server');
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('lets the user toggle sound alerts inside Settings', () => {
+    fetchAdminTenantProfile.mockResolvedValue({ settings });
+    const enable = vi.fn();
+    const disable = vi.fn();
+    const { rerender } = render(
+      <AdminSettingsModal asPage isOpen meta={meta} onClose={vi.fn()} onSave={vi.fn()} onResetToDefault={vi.fn()} bell={{ enabled: false, enable, disable }} />
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Notifications' }));
+    expect(screen.getByRole('region', { name: 'Sound alerts' })).toBeTruthy();
+    const offSwitch = screen.getByRole('switch', { name: 'Tap to enable sound' });
+    expect(offSwitch.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(offSwitch);
+    expect(enable).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <AdminSettingsModal asPage isOpen meta={meta} onClose={vi.fn()} onSave={vi.fn()} onResetToDefault={vi.fn()} bell={{ enabled: true, enable, disable }} />
+    );
+    const onSwitch = screen.getByRole('switch', { name: 'Sound alerts enabled' });
+    expect(onSwitch.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(onSwitch);
+    expect(disable).toHaveBeenCalledTimes(1);
   });
 });
 

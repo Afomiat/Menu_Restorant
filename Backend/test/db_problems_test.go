@@ -174,6 +174,9 @@ func TestDB_Walkout(t *testing.T) {
 	if err != nil || walkout.Amount != 600 || walkout.WaiterName != "Abebe" || walkout.MarkedBy != "Abebe" || walkout.Decision != nil {
 		t.Fatalf("expected a 600 Birr walkout (900 less 300 paid), got %+v %v", walkout, err)
 	}
+	if len(walkout.Items) != 1 || walkout.Items[0].ItemName != "Tibs" || walkout.Items[0].Quantity != 2 || walkout.Items[0].UnitPrice != 450 {
+		t.Fatalf("expected walkout dishes included, got %+v", walkout.Items)
+	}
 	if b := w.bill(billID); b.Status != domain.BillWalkout || b.ClosedAt == nil {
 		t.Fatalf("expected the bill closed as a walkout, got %+v", b)
 	}

@@ -1,4 +1,4 @@
-import { X, Plus, Minus, Flame, Leaf, ShieldAlert } from 'lucide-react';
+import { X, Plus, Minus, Flame, Leaf, ShieldAlert, Clock } from 'lucide-react';
 import type { MenuItem } from '../../types';
 import { formatPrice } from '../../utils/currency';
 import { useItemModalLogic } from '../../hooks/useItemModalLogic';
@@ -82,8 +82,14 @@ export default function ModernItemModal({
             <div className="modern-modal-price">{formatPrice(unitPrice)}</div>
           </div>
 
-          {/* Tags & Weight */}
+          {/* Tags, Prep Time & Weight */}
           <div className="modern-modal-tags">
+            {item.prepMinutes ? (
+              <span className="modern-modal-tag">
+                <Clock size={12} style={{ display: 'inline', marginRight: 4, verticalAlign: '-1px' }} />
+                {item.prepMinutes} min prep
+              </span>
+            ) : null}
             {item.weightLabel && (
               <span className="modern-modal-tag" style={{ fontWeight: 700 }}>
                 ⚖️ {item.weightLabel}

@@ -6,7 +6,7 @@ export const PLANS: readonly PlanTier[] = ['basic', 'plus', 'pro'];
 export const PLAN_INFO: Record<PlanTier, { label: string; icon: string; color: string; gradient: string }> = {
   basic: { label: 'Basic', icon: '⚡', color: '#3b82f6', gradient: 'linear-gradient(135deg, #3b82f6, #1d4ed8)' },
   plus: { label: 'Plus', icon: '👑', color: '#f59e0b', gradient: 'linear-gradient(135deg, #f59e0b, #ea580c)' },
-  pro: { label: 'Pro', icon: '💎', color: '#8b5cf6', gradient: 'linear-gradient(135deg, #8b5cf6, #6d28d9)' },
+  pro: { label: 'Pro', icon: '🏆', color: '#D97706', gradient: 'linear-gradient(135deg, #F59E0B, #B45309)' },
 };
 
 // Names used before the Basic / Plus / Pro rename, still accepted while old data is around

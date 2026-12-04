@@ -1136,6 +1136,11 @@
   color: #2b8a3e;
 }
 
+.modern-card-tag.prep {
+  background-color: #f1f5f9;
+  color: #334155;
+}
+
 /* Card Footer: Price & Action */
 .modern-card-footer {
   display: flex;

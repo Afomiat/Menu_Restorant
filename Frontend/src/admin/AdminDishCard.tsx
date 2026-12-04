@@ -19,7 +19,6 @@ interface AdminDishCardProps {
 
 export default function AdminDishCard({
   item,
-  categoryName,
   currency,
   onEdit,
   onDelete,
@@ -143,8 +142,6 @@ export default function AdminDishCard({
 
       {/* Body Information */}
       <div className="admin-dish-info">
-        <span className="admin-dish-category-label">{categoryName}</span>
-
         <div className="admin-dish-title-row">
           <h4 className="admin-dish-title" title={item.name}>
             {item.name}
@@ -170,10 +167,6 @@ export default function AdminDishCard({
             ))}
           </div>
         )}
-
-        <p className="admin-dish-desc">
-          {item.description || 'Freshly prepared with authentic ingredients.'}
-        </p>
 
         {/* Footer: Price with Quick Edit + Stock Pill */}
         <div className="admin-dish-footer">
@@ -203,18 +196,18 @@ export default function AdminDishCard({
 
           <button
             type="button"
-            className={`admin-dish-stock-pill ${isAvailable ? 'in-stock' : 'out-of-stock'}`}
+            className={`admin-dish-stock-pill kb-status-pill ${isAvailable ? 'in-stock' : 'out-of-stock'}`}
             onClick={() => onToggleStock(item.id)}
             title="Click to toggle availability"
           >
             {isAvailable ? (
               <>
-                <CheckCircle2 size={12} />
+                <CheckCircle2 size={13} />
                 <span>In Stock</span>
               </>
             ) : (
               <>
-                <XCircle size={12} />
+                <XCircle size={13} />
                 <span>Sold Out</span>
               </>
             )}

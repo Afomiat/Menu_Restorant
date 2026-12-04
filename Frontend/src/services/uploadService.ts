@@ -1,4 +1,4 @@
-import { apiClient, ensureStaffSession } from './apiClient';
+import { API_ORIGIN, ApiError, apiClient, ensureStaffSession } from './apiClient';
 
 export interface SignedUploadParams {
   signature: string;
@@ -9,8 +9,8 @@ export interface SignedUploadParams {
 }
 
 /**
- * Uploads an image file directly to Cloudinary using backend-signed authorization (Approach B).
- * Automatically injects responsive f_auto,q_auto dynamic delivery parameters for fast food menu loading.
+ * Uploads an image via the backend upload endpoint (Supabase Storage in production,
+ * local disk fallback in development) with optional legacy Cloudinary fallback.
  */
 export async function uploadImageToCloudinary(
   file: File,
@@ -19,7 +19,28 @@ export async function uploadImageToCloudinary(
   // Ensure staff session exists in dev mode if not logged in
   await ensureStaffSession();
 
-  // 1. Request cryptographic signature from Go backend
+  const uploadForm = new FormData();
+  uploadForm.append('file', file);
+  uploadForm.append('folder', folder);
+
+  try {
+    const uploaded = await apiClient.postForm<{ data: { url: string } }>('/admin/uploads', uploadForm);
+    const rawUrl = uploaded?.data?.url || '';
+    if (rawUrl) {
+      return rawUrl.startsWith('/') ? `${API_ORIGIN}${rawUrl}` : rawUrl;
+    }
+  } catch (err) {
+    // Only fall back to legacy Cloudinary direct upload if the server doesn't expose /admin/uploads
+    // or explicitly directs to Cloudinary.
+    const canTryCloudinary =
+      err instanceof ApiError &&
+      (err.status === 404 || err.message.toLowerCase().includes('supabase storage credentials'));
+    if (!canTryCloudinary) {
+      throw err;
+    }
+  }
+
+  // Legacy direct Cloudinary upload path (if server has Cloudinary keys instead of Supabase Storage)
   const res = await apiClient.post<{ data: SignedUploadParams }>('/admin/uploads/cloudinary-sign', {
     folder,
   });

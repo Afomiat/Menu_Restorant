@@ -255,6 +255,25 @@ export default function AdminItemModal({
               </div>
             </div>
 
+            {showPrepTime && (
+              <div>
+                <label className="admin-input-label" htmlFor="dish-prep-minutes">{text.dish.prepMinutes}</label>
+                <input
+                  id="dish-prep-minutes"
+                  type="number"
+                  min={1}
+                  max={240}
+                  className="admin-input-control"
+                  placeholder={text.dish.prepPlaceholder(defaultPrepMinutes)}
+                  value={formData.prepMinutes ?? ''}
+                  onChange={(e) =>
+                    setFormData({ ...formData, prepMinutes: e.target.value === '' ? null : Number(e.target.value) })
+                  }
+                />
+                <p style={{ fontSize: '12px', color: '#637381', margin: '4px 0 0' }}>{text.dish.prepHint(defaultPrepMinutes)}</p>
+              </div>
+            )}
+
             {/* Food Picture Section */}
             <div className="admin-image-upload-section">
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
@@ -462,25 +481,6 @@ export default function AdminItemModal({
               />
             </div>
 
-            {showPrepTime && (
-              <div>
-                <label className="admin-input-label" htmlFor="dish-prep-minutes">{text.dish.prepMinutes}</label>
-                <input
-                  id="dish-prep-minutes"
-                  type="number"
-                  min={1}
-                  max={240}
-                  className="admin-input-control"
-                  placeholder={text.dish.prepPlaceholder(defaultPrepMinutes)}
-                  value={formData.prepMinutes ?? ''}
-                  onChange={(e) =>
-                    setFormData({ ...formData, prepMinutes: e.target.value === '' ? null : Number(e.target.value) })
-                  }
-                />
-                <p style={{ fontSize: '12px', color: '#637381', margin: '4px 0 0' }}>{text.dish.prepHint(defaultPrepMinutes)}</p>
-              </div>
-            )}
-
             {/* Dietary / Feature Tags */}
             <div>
               <label className="admin-input-label">Tags & Badges</label>
@@ -497,9 +497,9 @@ export default function AdminItemModal({
                         borderRadius: '999px',
                         fontSize: '12px',
                         fontWeight: 700,
-                        border: active ? '1px solid var(--admin-primary)' : '1px solid var(--admin-border)',
-                        background: active ? 'var(--admin-primary-light)' : '#ffffff',
-                        color: active ? 'var(--admin-primary)' : 'var(--admin-text-muted)',
+                        border: active ? '1px solid var(--admin-secondary)' : '1px solid var(--admin-border)',
+                        background: active ? 'var(--admin-secondary-light)' : '#ffffff',
+                        color: active ? 'var(--admin-secondary)' : 'var(--admin-text-muted)',
                         cursor: 'pointer',
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -532,7 +532,7 @@ export default function AdminItemModal({
                   type="checkbox"
                   checked={formData.available !== false}
                   onChange={(e) => setFormData({ ...formData, available: e.target.checked })}
-                  style={{ width: '18px', height: '18px', accentColor: 'var(--admin-primary)' }}
+                  style={{ width: '18px', height: '18px', accentColor: 'var(--admin-secondary)' }}
                 />
                 In Stock / Currently Available to Order
               </label>
@@ -549,7 +549,6 @@ export default function AdminItemModal({
               className="admin-save-pill-btn"
               disabled={isUploading}
               style={{
-                backgroundColor: 'var(--admin-primary)',
                 opacity: isUploading ? 0.7 : 1,
                 cursor: isUploading ? 'not-allowed' : 'pointer',
               }}

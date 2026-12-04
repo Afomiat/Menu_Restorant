@@ -120,18 +120,24 @@ describe('FinanceDashboard', () => {
     });
   });
 
-  it('switches trend grouping between daily and weekly', async () => {
+  it('switches trend grouping between daily, weekly, monthly and yearly', async () => {
     render(<FinanceDashboard currency="ETB" />);
 
-    await waitFor(() => {
-      expect(screen.getByText('Weekly')).toBeTruthy();
-    });
-
-    const weeklyBtn = screen.getByText('Weekly');
-    fireEvent.click(weeklyBtn);
+    const groupSelect = await screen.findByRole('combobox', { name: 'Group by' });
+    fireEvent.change(groupSelect, { target: { value: 'week' } });
 
     await waitFor(() => {
       expect(financeService.fetchFinanceTrend).toHaveBeenCalledWith(expect.any(String), expect.any(String), 'week');
+    });
+
+    fireEvent.change(groupSelect, { target: { value: 'month' } });
+    await waitFor(() => {
+      expect(financeService.fetchFinanceTrend).toHaveBeenCalledWith(expect.any(String), expect.any(String), 'month');
+    });
+
+    fireEvent.change(groupSelect, { target: { value: 'year' } });
+    await waitFor(() => {
+      expect(financeService.fetchFinanceTrend).toHaveBeenCalledWith(expect.any(String), expect.any(String), 'year');
     });
   });
 
@@ -163,7 +169,7 @@ describe('FinanceDashboard', () => {
     vi.mocked(financeService.downloadFinanceCSV).mockRejectedValue(new Error('Export failed'));
     render(<FinanceDashboard currency="ETB" />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Weekly' }));
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Group by' }), { target: { value: 'week' } });
     await waitFor(() => expect(financeService.fetchFinanceTrend).toHaveBeenCalledTimes(2));
     expect(financeService.fetchFinanceSummary).toHaveBeenCalledTimes(1);
     expect(screen.getByText('48,500 ETB')).toBeTruthy();

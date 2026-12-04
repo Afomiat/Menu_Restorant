@@ -29,12 +29,13 @@ func (r *tableRepository) GetByNumber(ctx context.Context, tenantID uuid.UUID, t
 		return nil, err
 	}
 	return &domain.RestaurantTable{
-		ID:               converter.PgToUUID(t.ID),
-		TenantID:         converter.PgToUUID(t.TenantID),
-		TableNumber:      t.TableNumber,
-		QrSecret:         t.QrSecret,
-		IsActive:         t.IsActive,
-		AssignedWaiterID: converter.PgToUUIDPtr(t.AssignedWaiterID),
+		ID:                 converter.PgToUUID(t.ID),
+		TenantID:           converter.PgToUUID(t.TenantID),
+		TableNumber:        t.TableNumber,
+		QrSecret:           t.QrSecret,
+		IsActive:           t.IsActive,
+		AssignedWaiterID:   converter.PgToUUIDPtr(t.AssignedWaiterID),
+		AssignedWaiterName: t.AssignedWaiterName,
 	}, nil
 }
 

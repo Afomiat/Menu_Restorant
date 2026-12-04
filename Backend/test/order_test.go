@@ -302,7 +302,7 @@ func TestOrder_CancelOnPaidBillRefused(t *testing.T) {
 	tenantID := uuid.New()
 	orderID := uuid.New()
 	billID := uuid.New()
-	actor := domain.Actor{ID: uuid.New(), Role: domain.RoleManager}
+	actor := domain.Actor{ID: uuid.New(), Role: domain.RoleChef}
 
 	orderRepo := &mockOrderRepo{
 		createdOrder: &domain.Order{

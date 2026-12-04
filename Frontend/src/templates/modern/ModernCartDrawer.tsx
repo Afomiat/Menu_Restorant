@@ -55,6 +55,7 @@ export default function ModernCartDrawer({
     totalPlacedCount,
     subtotal,
     placedTotal,
+    estimatedPrepMinutes,
     getItemTotalPrice,
     handlePlaceOrderClick,
   } = useCartDrawerLogic({
@@ -205,6 +206,12 @@ export default function ModernCartDrawer({
                   <span>Tax & Table Service</span>
                   <span>Included</span>
                 </div>
+                {estimatedPrepMinutes > 0 && (
+                  <div className="modern-summary-row">
+                    <span>Est. Prep Time</span>
+                    <span>~{estimatedPrepMinutes} min</span>
+                  </div>
+                )}
                 <div className="modern-summary-row total">
                   <span>Total Due</span>
                   <span style={{ color: 'var(--modern-primary)' }}>

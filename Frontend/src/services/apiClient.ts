@@ -1,4 +1,5 @@
 const BASE_URL = (import.meta.env.VITE_API_URL as string) || 'https://menu-restorant-1.onrender.com/api/v1';
+export const API_ORIGIN = BASE_URL.replace(/\/api\/v1\/?$/, '');
 
 export class ApiError extends Error {
   status: number;
@@ -120,7 +121,9 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
   const url = `${BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
 
   const headers = new Headers(options.headers || {});
-  headers.set('Content-Type', 'application/json');
+  if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
 
   // Inject Customer Session Token
   headers.set('X-Session-Token', getCustomerSessionToken());
@@ -193,6 +196,13 @@ export const apiClient = {
       ...options,
       method: 'POST',
       body: body ? JSON.stringify(body) : undefined,
+    }),
+
+  postForm: <T>(endpoint: string, formData: FormData, options?: RequestOptions) =>
+    request<T>(endpoint, {
+      ...options,
+      method: 'POST',
+      body: formData,
     }),
 
   put: <T>(endpoint: string, body?: any, options?: RequestOptions) =>

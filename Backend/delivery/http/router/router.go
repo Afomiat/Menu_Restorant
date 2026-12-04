@@ -107,6 +107,16 @@ func SetupRouter(deps RouterDependencies) *gin.Engine {
 		financeCtrl = controller.NewFinanceController(deps.FinanceUsecase)
 	}
 
+	// Serve locally uploaded images in non-production environments (fallback when Cloudinary is unconfigured)
+	if deps.Config.Environment != "production" {
+		uploadsGroup := r.Group("/uploads")
+		uploadsGroup.Use(func(c *gin.Context) {
+			c.Header("Content-Security-Policy", "sandbox")
+			c.Next()
+		})
+		uploadsGroup.Static("/", "./uploads")
+	}
+
 	// API v1 Group
 	apiV1 := r.Group("/api/v1")
 	{
@@ -180,9 +190,9 @@ func SetupRouter(deps RouterDependencies) *gin.Engine {
 			kdsRoutes.Use(middleware.RequirePlan(deps.TenantUsecase, domain.PlanPlus))
 			{
 				kdsRoutes.GET("/orders", middleware.RequireRole(domain.RoleChef, domain.RoleManager), orderCtrl.ListActiveOrders)
-				kdsRoutes.PATCH("/orders/:id/status", middleware.RequireRole(domain.RoleChef, domain.RoleManager, domain.RoleWaiter), orderCtrl.UpdateOrderStatus)
-				kdsRoutes.DELETE("/orders/table/:number", middleware.RequireRole(domain.RoleChef, domain.RoleManager), orderCtrl.CancelTableOrders)
-				kdsRoutes.DELETE("/orders", middleware.RequireRole(domain.RoleChef, domain.RoleManager), orderCtrl.CancelAllActiveOrders)
+				kdsRoutes.PATCH("/orders/:id/status", middleware.RequireRole(domain.RoleChef, domain.RoleWaiter), orderCtrl.UpdateOrderStatus)
+				kdsRoutes.DELETE("/orders/table/:number", middleware.RequireRole(domain.RoleChef), orderCtrl.CancelTableOrders)
+				kdsRoutes.DELETE("/orders", middleware.RequireRole(domain.RoleChef), orderCtrl.CancelAllActiveOrders)
 			}
 
 			// Waiters' tables (Pro plan)
@@ -192,20 +202,21 @@ func SetupRouter(deps RouterDependencies) *gin.Engine {
 				proRoutes.GET("/my-tables", middleware.RequireRole(domain.RoleWaiter, domain.RoleManager), orderCtrl.MyTables)
 				proRoutes.PATCH("/tables/:id/waiter", manager, tableCtrl.AssignWaiter)
 
-				// Bills: waiters collect, cashiers confirm, managers do everything
-				waiter := middleware.RequireRole(domain.RoleWaiter, domain.RoleManager)
+				// Bills: waiters collect/move/handover, cashiers confirm, managers view read-only
+				waiterOnly := middleware.RequireRole(domain.RoleWaiter)
+				cashierOnly := middleware.RequireRole(domain.RoleCashier)
+				waiterOrManager := middleware.RequireRole(domain.RoleWaiter, domain.RoleManager)
 				proRoutes.GET("/bills", middleware.RequireRole(domain.RoleWaiter, domain.RoleCashier, domain.RoleManager), billCtrl.ListBills)
-				proRoutes.POST("/bills/:id/request", waiter, billCtrl.RequestBill)
-				proRoutes.POST("/bills/:id/collect", waiter, billCtrl.Collect)
-				proRoutes.POST("/bills/:id/confirm", middleware.RequireRole(domain.RoleCashier, domain.RoleManager), billCtrl.Confirm)
-				proRoutes.POST("/bills/:id/move", waiter, billCtrl.Move)
-				proRoutes.POST("/bills/:id/handover", waiter, billCtrl.Handover)
-				proRoutes.GET("/colleagues", waiter, staffCtrl.ListColleagues)
+				proRoutes.POST("/bills/:id/collect", waiterOnly, billCtrl.Collect)
+				proRoutes.POST("/bills/:id/confirm", cashierOnly, billCtrl.Confirm)
+				proRoutes.POST("/bills/:id/move", waiterOnly, billCtrl.Move)
+				proRoutes.POST("/bills/:id/handover", waiterOnly, billCtrl.Handover)
+				proRoutes.GET("/colleagues", waiterOnly, staffCtrl.ListColleagues)
 
-				// Problems with dishes and walkouts: waiters report, managers decide
-				proRoutes.POST("/orders/:id/problems", waiter, problemCtrl.ReportProblem)
+				// Problems with dishes and walkouts: waiters mark walkouts, managers decide
+				proRoutes.POST("/orders/:id/problems", waiterOrManager, problemCtrl.ReportProblem)
 				proRoutes.POST("/problems/:id/decision", manager, problemCtrl.DecideProblem)
-				proRoutes.POST("/bills/:id/walkout", waiter, problemCtrl.MarkWalkout)
+				proRoutes.POST("/bills/:id/walkout", waiterOnly, problemCtrl.MarkWalkout)
 				proRoutes.POST("/bills/:id/walkout-decision", manager, problemCtrl.DecideWalkout)
 				proRoutes.GET("/decisions", manager, problemCtrl.Pending)
 
@@ -265,7 +276,9 @@ func SetupRouter(deps RouterDependencies) *gin.Engine {
 			adminRoutes.POST("/tables", manager, tableCtrl.CreateTable)
 			adminRoutes.POST("/tables/qr", manager, tableCtrl.GenerateTableQR)
 
-			// Cloudinary Secure Signed Direct Upload (Protected by Rate Limiter)
+			// Image Upload (Supabase Storage in production; local disk fallback in development) + legacy Cloudinary signing
+			adminRoutes.POST("/uploads", uploadLimiter.Limit(), middleware.RequireRole(domain.RoleChef, domain.RoleManager), uploadCtrl.UploadImage)
+			adminRoutes.POST("/uploads/local", uploadLimiter.Limit(), middleware.RequireRole(domain.RoleChef, domain.RoleManager), uploadCtrl.UploadImage)
 			adminRoutes.POST("/uploads/cloudinary-sign", uploadLimiter.Limit(), middleware.RequireRole(domain.RoleChef, domain.RoleManager), uploadCtrl.SignCloudinaryUpload)
 		}
 	}

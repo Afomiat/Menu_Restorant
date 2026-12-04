@@ -44,6 +44,32 @@ WHERE b.tenant_id = sqlc.arg('tenant_id')::uuid
 GROUP BY period
 ORDER BY period;
 
+-- name: FinanceTrendMonthly :many
+SELECT
+  to_char(b.created_at AT TIME ZONE 'Africa/Addis_Ababa', 'YYYY-MM') AS period,
+  COALESCE(SUM(CASE WHEN b.status = 'confirmed' THEN (SELECT SUM(o.total_amount) FROM orders o WHERE o.bill_id = b.id AND o.status <> 'cancelled') END), 0)::numeric AS revenue,
+  COALESCE(SUM((SELECT SUM(p.amount) FROM bill_payments p WHERE p.bill_id = b.id)), 0)::numeric AS collected,
+  COALESCE(SUM(b.walkout_amount) FILTER (WHERE b.status = 'walkout'), 0)::numeric AS walkout_loss
+FROM bills b
+WHERE b.tenant_id = sqlc.arg('tenant_id')::uuid
+  AND b.created_at >= sqlc.arg('from')::timestamptz
+  AND b.created_at < sqlc.arg('to')::timestamptz
+GROUP BY period
+ORDER BY period;
+
+-- name: FinanceTrendYearly :many
+SELECT
+  to_char(b.created_at AT TIME ZONE 'Africa/Addis_Ababa', 'YYYY') AS period,
+  COALESCE(SUM(CASE WHEN b.status = 'confirmed' THEN (SELECT SUM(o.total_amount) FROM orders o WHERE o.bill_id = b.id AND o.status <> 'cancelled') END), 0)::numeric AS revenue,
+  COALESCE(SUM((SELECT SUM(p.amount) FROM bill_payments p WHERE p.bill_id = b.id)), 0)::numeric AS collected,
+  COALESCE(SUM(b.walkout_amount) FILTER (WHERE b.status = 'walkout'), 0)::numeric AS walkout_loss
+FROM bills b
+WHERE b.tenant_id = sqlc.arg('tenant_id')::uuid
+  AND b.created_at >= sqlc.arg('from')::timestamptz
+  AND b.created_at < sqlc.arg('to')::timestamptz
+GROUP BY period
+ORDER BY period;
+
 -- name: FinanceTopDishes :many
 SELECT i.item_name,
        SUM(i.quantity)::int AS quantity_sold,

@@ -264,7 +264,7 @@ export default function AdminSoldOutModal({
           <button
             type="button"
             className="admin-save-pill-btn"
-            style={{ backgroundColor: 'var(--admin-primary)', padding: '0 24px' }}
+            style={{ padding: '0 24px' }}
             onClick={handleSave}
           >
             <Save size={16} />

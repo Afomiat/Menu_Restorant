@@ -85,6 +85,7 @@ func (r *billRepository) List(ctx context.Context, tenantID uuid.UUID, filter do
 			CollectedAt: converter.PgToTimePtr(row.CollectedAt),
 			ConfirmedBy: converter.PgToUUIDPtr(row.ConfirmedBy),
 			ConfirmedAt: converter.PgToTimePtr(row.ConfirmedAt),
+			CashierName: row.CashierName,
 			CreatedAt:   converter.PgToTime(row.CreatedAt),
 			ClosedAt:    converter.PgToTimePtr(row.ClosedAt),
 			Payments:    []domain.BillPayment{},

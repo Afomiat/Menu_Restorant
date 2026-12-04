@@ -41,6 +41,8 @@ interface AdminKitchenViewProps {
   onClearAllQueue?: () => void;
   onClearHistory?: () => void;
   onUpgradePlan?: () => void;
+  /** Omit the inner h1 when the dashboard top bar already shows it. */
+  hideTitle?: boolean;
 }
 
 export default function AdminKitchenView({
@@ -55,6 +57,7 @@ export default function AdminKitchenView({
   onClearAllQueue,
   onClearHistory,
   onUpgradePlan,
+  hideTitle = false,
 }: AdminKitchenViewProps) {
   const [filterTab, setFilterTab] = useState<'active' | 'cooking' | 'ready' | 'history'>('active');
   const [searchQuery, setSearchQuery] = useState('');
@@ -282,7 +285,7 @@ const confirmClearHistory = () => {
               left: 0,
               right: 0,
               height: '6px',
-              background: 'linear-gradient(90deg, #f59e0b, #ec4899, #8b5cf6)',
+              background: 'linear-gradient(90deg, var(--admin-secondary), var(--admin-primary))',
             }}
           />
 
@@ -403,10 +406,10 @@ const confirmClearHistory = () => {
                   fontSize: '15px',
                   fontWeight: 800,
                   borderRadius: '12px',
-                  background: 'linear-gradient(135deg, #f59e0b, #ea580c)',
+                  background: 'var(--admin-primary)',
                   border: 'none',
                   color: '#ffffff',
-                  boxShadow: '0 8px 20px -4px rgba(234, 88, 12, 0.4)',
+                  boxShadow: '0 8px 20px -4px color-mix(in srgb, var(--admin-primary) 40%, transparent)',
                   cursor: 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -450,7 +453,7 @@ const confirmClearHistory = () => {
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <h1 className="admin-kitchen-main-title">Live Kitchen Dispatch</h1>
+              {!hideTitle && <h1 className="admin-kitchen-main-title">Live Kitchen Dispatch</h1>}
               <span className="admin-kitchen-live-pill">
                 <span className="admin-kitchen-live-dot" />
                 Live Sync

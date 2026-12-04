@@ -88,13 +88,13 @@ export default function AdminLoginModal({ isOpen, restaurantSlug, onSuccess, onC
               width: '52px',
               height: '52px',
               borderRadius: '16px',
-              backgroundColor: 'var(--admin-primary, #ff5a36)',
+              backgroundColor: 'var(--admin-secondary)',
               color: '#ffffff',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               margin: '0 auto 12px',
-              boxShadow: '0 8px 16px rgba(255, 90, 54, 0.25)',
+              boxShadow: '0 8px 16px color-mix(in srgb, var(--admin-secondary) 25%, transparent)',
             }}
           >
             <ChefHat size={28} />
@@ -251,7 +251,7 @@ export default function AdminLoginModal({ isOpen, restaurantSlug, onSuccess, onC
             style={{
               width: '100%',
               padding: '12px',
-              backgroundColor: 'var(--admin-primary, #ff5a36)',
+              backgroundColor: 'var(--admin-primary)',
               color: '#ffffff',
               border: 'none',
               borderRadius: '10px',
@@ -262,7 +262,7 @@ export default function AdminLoginModal({ isOpen, restaurantSlug, onSuccess, onC
               alignItems: 'center',
               justifyContent: 'center',
               gap: '8px',
-              boxShadow: '0 4px 12px rgba(255, 90, 54, 0.3)',
+              boxShadow: '0 4px 12px color-mix(in srgb, var(--admin-primary) 30%, transparent)',
               transition: 'all 0.15s ease',
             }}
           >

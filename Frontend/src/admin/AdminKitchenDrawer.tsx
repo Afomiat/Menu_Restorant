@@ -170,8 +170,8 @@ export default function AdminKitchenDrawer({
                 width: '42px',
                 height: '42px',
                 borderRadius: '12px',
-                backgroundColor: 'var(--admin-primary-light, rgba(255, 90, 54, 0.12))',
-                color: 'var(--admin-primary, #ff5a36)',
+                backgroundColor: 'var(--admin-secondary-light)',
+                color: 'var(--admin-secondary)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -217,7 +217,7 @@ export default function AdminKitchenDrawer({
             <button
               type="button"
               className={`admin-sec-pill-btn ${filterTab === 'active' ? 'active' : ''}`}
-              style={filterTab === 'active' ? { borderColor: 'var(--admin-primary)', color: 'var(--admin-primary)' } : undefined}
+              style={filterTab === 'active' ? { borderColor: 'var(--admin-secondary)', color: 'var(--admin-secondary)' } : undefined}
               onClick={() => setFilterTab('active')}
             >
               Active Queue ({activeOrdersCount})
@@ -225,7 +225,7 @@ export default function AdminKitchenDrawer({
             <button
               type="button"
               className={`admin-sec-pill-btn ${filterTab === 'new' ? 'active' : ''}`}
-              style={filterTab === 'new' ? { borderColor: '#f59e0b', color: '#f59e0b' } : undefined}
+              style={filterTab === 'new' ? { borderColor: 'var(--admin-secondary)', color: 'var(--admin-secondary)' } : undefined}
               onClick={() => setFilterTab('new')}
             >
               New / Pending ({newOrdersCount})
@@ -233,7 +233,7 @@ export default function AdminKitchenDrawer({
             <button
               type="button"
               className={`admin-sec-pill-btn ${filterTab === 'cooking' ? 'active' : ''}`}
-              style={filterTab === 'cooking' ? { borderColor: 'var(--admin-primary)', color: 'var(--admin-primary)' } : undefined}
+              style={filterTab === 'cooking' ? { borderColor: 'var(--admin-secondary)', color: 'var(--admin-secondary)' } : undefined}
               onClick={() => setFilterTab('cooking')}
             >
               Cooking ({cookingCount})
@@ -363,7 +363,7 @@ export default function AdminKitchenDrawer({
                           type="button"
                           onClick={() => handleStartTableCooking(tableLabel)}
                           style={{
-                            backgroundColor: 'var(--admin-primary, #ff5a36)',
+                            backgroundColor: 'var(--admin-primary)',
                             color: '#ffffff',
                             border: 'none',
                             borderRadius: '8px',
@@ -426,13 +426,13 @@ export default function AdminKitchenDrawer({
                             borderRadius: '12px',
                             backgroundColor:
                               status === 'preparing'
-                                ? 'rgba(255, 90, 54, 0.05)'
+                                ? 'color-mix(in srgb, var(--admin-secondary) 5%, transparent)'
                                 : status === 'ready'
                                 ? '#f0fdf4'
                                 : '#f8f9fb',
                             border:
                               status === 'preparing'
-                                ? '1px solid rgba(255, 90, 54, 0.25)'
+                                ? '1px solid color-mix(in srgb, var(--admin-secondary) 25%, transparent)'
                                 : status === 'ready'
                                 ? '1px solid #bbf7d0'
                                 : '1px solid #edf0f5',
@@ -457,7 +457,7 @@ export default function AdminKitchenDrawer({
                             />
                             <div style={{ minWidth: 0 }}>
                               <div style={{ fontSize: '14px', fontWeight: 800, color: '#121417' }}>
-                                <span style={{ color: 'var(--admin-primary, #ff5a36)' }}>{order.quantity}x</span>{' '}
+                                <span style={{ color: 'var(--admin-secondary)' }}>{order.quantity}x</span>{' '}
                                 {itemName}
                               </div>
                               {order.variant && (
@@ -484,7 +484,7 @@ export default function AdminKitchenDrawer({
                                 type="button"
                                 onClick={() => handleStatusChange(order.orderId!, 'preparing')}
                                 style={{
-                                  backgroundColor: 'var(--admin-primary, #ff5a36)',
+                                  backgroundColor: 'var(--admin-primary)',
                                   color: '#ffffff',
                                   border: 'none',
                                   borderRadius: '8px',

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { Clock } from 'lucide-react';
 import type { MenuItem } from '../../types';
 import { formatPrice } from '../../utils/currency';
 import { sizedImageUrl } from '../../utils/imageUrl';
@@ -577,8 +578,8 @@ function MobileCard({ item, idx, currency = 'ETB', onItemSelect }: { item: MenuI
           {item.description}
         </p>
 
-        {/* Dietary tags */}
-        {item.tags.length > 0 && (
+        {/* Prep time & dietary tags */}
+        {(item.prepMinutes || item.tags.length > 0) && (
           <div
             style={{
               display: 'flex',
@@ -587,6 +588,26 @@ function MobileCard({ item, idx, currency = 'ETB', onItemSelect }: { item: MenuI
               marginTop: '10px',
             }}
           >
+            {item.prepMinutes ? (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '3px',
+                  padding: '2px 7px',
+                  borderRadius: '3px',
+                  border: '1px solid rgba(201, 168, 118, 0.35)',
+                  backgroundColor: 'rgba(201, 168, 118, 0.1)',
+                  color: 'var(--accent-gold)',
+                  fontSize: '9px',
+                  fontFamily: 'var(--font-sans)',
+                  fontWeight: 600,
+                  letterSpacing: '0.4px',
+                }}
+              >
+                <Clock size={9} /> {item.prepMinutes} min
+              </span>
+            ) : null}
             {item.tags.map((tag) => {
               const colors: Record<string, { bg: string; border: string; text: string }> = {
                 vegetarian: { bg: 'rgba(70,85,62,0.15)', border: 'rgba(70,85,62,0.4)', text: '#a4c090' },

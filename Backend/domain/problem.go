@@ -89,6 +89,13 @@ type ProblemItem struct {
 	Removed     bool
 }
 
+// WalkoutItem is one dish on a walkout bill.
+type WalkoutItem struct {
+	ItemName  string  `json:"item_name"`
+	Quantity  int     `json:"quantity"`
+	UnitPrice float64 `json:"unit_price"`
+}
+
 // Walkout is a bill left unpaid, waiting for (or with) the manager's decision
 type Walkout struct {
 	BillID      uuid.UUID        `json:"bill_id"`
@@ -98,6 +105,7 @@ type Walkout struct {
 	WaiterName  string           `json:"waiter_name"`
 	MarkedBy    string           `json:"marked_by_name"`
 	At          time.Time        `json:"walkout_at"`
+	Items       []WalkoutItem    `json:"items"`
 	Decision    *WalkoutDecision `json:"decision"`
 	Note        string           `json:"note"`
 	DecidedBy   string           `json:"decided_by_name"`

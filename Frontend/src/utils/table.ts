@@ -15,3 +15,42 @@ export function tableLabel(name: string | number | null | undefined): string {
 export function groupLabel(key: string): string {
   return key.startsWith('Table ') ? tableLabel(key.slice('Table '.length)) : key;
 }
+
+/** Two-character table avatar code shown on Kitchen and Bills cards (e.g. "T5"). */
+export function tableShortCode(tableNumber: string): string {
+  const trimmed = String(tableNumber ?? '').trim();
+  if (/^\d+$/.test(trimmed)) return `T${trimmed}`;
+  return trimmed.slice(0, 2).toUpperCase() || 'TB';
+}
+
+export function formatBoardTimeOfDay(ms: number): string {
+  try {
+    return new Date(ms).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+export function formatBoardShortDate(ms: number): string {
+  try {
+    return new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' });
+  } catch {
+    return '';
+  }
+}
+
+export function formatBoardWeekday(ms: number): string {
+  try {
+    return new Date(ms).toLocaleDateString('en-US', { weekday: 'long' });
+  } catch {
+    return '';
+  }
+}
+
+export function formatBoardMonthDayYear(ms: number): string {
+  try {
+    return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  } catch {
+    return '';
+  }
+}

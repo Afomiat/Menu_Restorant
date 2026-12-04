@@ -22,7 +22,7 @@ const makeBell = (enabled = true) => ({ enabled, enable: vi.fn(async () => true)
 
 afterEach(cleanup);
 
-function renderBoard(orders: CartItem[], opts: { role?: 'manager' | 'chef'; bell?: ReturnType<typeof makeBell>; now?: number } = {}) {
+function renderBoard(orders: CartItem[], opts: { role?: 'manager' | 'chef' | 'waiter'; bell?: ReturnType<typeof makeBell>; now?: number } = {}) {
   const onOrderStatusChange = vi.fn();
   const onCancelOrder = vi.fn();
   const bell = opts.bell ?? makeBell();
@@ -47,7 +47,9 @@ describe('ProKitchenBoard', () => {
     const ticket = within(table5).getByTestId('ticket-a');
     expect(ticket.textContent).toContain('Tibs');
     expect(ticket.textContent).toContain('Shiro');
-    expect(within(ticket).getByTestId('ticket-time').textContent).toBe('New · 5m ago · 10 min');
+    expect(within(ticket).getByText('Ordered time')).toBeTruthy();
+    expect(within(ticket).getByTestId('ticket-time').textContent).toBe('5m ago');
+    expect(ticket.textContent).toContain('10 min');
     expect(screen.getByTestId('kitchen-table-7')).toBeTruthy();
   });
 
@@ -71,12 +73,13 @@ describe('ProKitchenBoard', () => {
     expect(screen.queryByText('Start')).toBeNull();
   });
 
-  it('colours the timer green, yellow and red against the target', () => {
+  it('colours the ordered time green, yellow and red against the target', () => {
     const cooking = (minutesAgo: number) => [row('a', 'Tibs', 'preparing', { startedAt: NOW - minutesAgo * MIN })];
 
     renderBoard(cooking(3));
     expect(screen.getByTestId('ticket-a').getAttribute('data-timer')).toBe('green');
-    expect(screen.getByTestId('ticket-time').textContent).toBe('3:00 / 10:00');
+    expect(screen.getByText('Ordered time')).toBeTruthy();
+    expect(screen.getByTestId('ticket-time').textContent).toBe('5m ago');
     cleanup();
 
     renderBoard(cooking(8));
@@ -87,15 +90,71 @@ describe('ProKitchenBoard', () => {
     expect(screen.getByTestId('ticket-a').getAttribute('data-timer')).toBe('red');
   });
 
-  it('lets only managers mark food served from the kitchen', () => {
-    renderBoard([row('a', 'Tibs', 'ready')], { role: 'chef' });
-    expect(screen.queryByText('Served')).toBeNull();
-    expect(screen.getByText('Ready · waiting for the waiter')).toBeTruthy();
+  it('lets only waiters mark food served, and shows Waiter and Not served to managers and chefs', () => {
+    renderBoard([row('a', 'Tibs', 'ready', { waiterName: 'Abebe Kebede' })], { role: 'chef' });
+    expect(within(screen.getByTestId('ticket-a')).queryByRole('button', { name: /Served/ })).toBeNull();
+    expect(screen.getByText('Not served')).toBeTruthy();
+    expect(screen.getByText('Waiter')).toBeTruthy();
+    expect(screen.getByText('Abebe Kebede')).toBeTruthy();
+    expect(screen.queryByText('Ready · waiting for the waiter')).toBeNull();
     cleanup();
 
-    const { onOrderStatusChange } = renderBoard([row('a', 'Tibs', 'ready')], { role: 'manager' });
-    fireEvent.click(screen.getByText('Served'));
+    renderBoard([row('a', 'Tibs', 'ready')], { role: 'manager' });
+    expect(within(screen.getByTestId('ticket-a')).queryByRole('button', { name: /Served/ })).toBeNull();
+    expect(screen.getByText('Not served')).toBeTruthy();
+    expect(screen.getByText('Unassigned')).toBeTruthy();
+    cleanup();
+
+    const { onOrderStatusChange } = renderBoard([row('a', 'Tibs', 'ready')], { role: 'waiter' });
+    fireEvent.click(within(screen.getByTestId('ticket-a')).getByRole('button', { name: 'Served' }));
     expect(onOrderStatusChange).toHaveBeenCalledWith('a', 'complete');
+  });
+
+  it('shows Served tag and filters by Served orders', () => {
+    renderBoard(
+      [
+        row('s1', 'Doro Wat', 'complete', { tableNumber: '3', waiterName: 'Abebe Kebede' }),
+        row('r1', 'Tibs', 'ready', { tableNumber: '1', waiterName: 'Bereket Assefa' }),
+        row('n1', 'Shiro', 'not_started', { tableNumber: '2', waiterName: 'Bereket Assefa' }),
+      ],
+      { role: 'manager' }
+    );
+
+    const summary = screen.getByRole('region', { name: 'Kitchen at a glance' });
+    expect(summary.textContent).toContain('Served1');
+
+    const table3 = screen.getByTestId('kitchen-table-3');
+    expect(within(table3).getByText('Serving')).toBeTruthy();
+    expect(within(table3).getAllByText('Served').length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(within(summary).getByRole('button', { name: /Served/ }));
+    expect(screen.getByTestId('kitchen-table-3')).toBeTruthy();
+    expect(screen.queryByTestId('kitchen-table-1')).toBeNull();
+    expect(screen.queryByTestId('kitchen-table-2')).toBeNull();
+  });
+
+  it('shows the assigned waiter or waitress on all table cards regardless of order status', () => {
+    renderBoard(
+      [
+        row('a', 'Tibs', 'not_started', { waiterName: 'Abebe Kebede', tableNumber: '5' }),
+        row('b', 'Shiro', 'preparing', { startedAt: NOW - MIN, waiterName: 'Bereket Assefa', tableNumber: '2' }),
+      ],
+      { role: 'manager' }
+    );
+    expect(within(screen.getByTestId('kitchen-table-5')).getByText('Waiter')).toBeTruthy();
+    expect(within(screen.getByTestId('kitchen-table-5')).getByText('Abebe Kebede')).toBeTruthy();
+    expect(within(screen.getByTestId('kitchen-table-2')).getByText('Waiter')).toBeTruthy();
+    expect(within(screen.getByTestId('kitchen-table-2')).getByText('Bereket Assefa')).toBeTruthy();
+  });
+
+  it('shows Start, Cancel and Ready only to chefs, not managers', () => {
+    renderBoard(
+      [row('n', 'Tibs', 'not_started'), row('c', 'Shiro', 'preparing', { startedAt: NOW - MIN })],
+      { role: 'manager' }
+    );
+    expect(screen.queryByText('Start')).toBeNull();
+    expect(screen.queryByLabelText('Cancel order')).toBeNull();
+    expect(screen.queryByText('Ready')).toBeNull();
   });
 
   it('cancels a new order', () => {
@@ -104,12 +163,13 @@ describe('ProKitchenBoard', () => {
     expect(onCancelOrder).toHaveBeenCalledWith('a');
   });
 
-  it('asks for one tap to enable sound', () => {
+  it('keeps Sold out and sound enabler out of the kitchen header and shows the formatted date', () => {
     const bell = makeBell(false);
     renderBoard([], { bell });
 
-    fireEvent.click(screen.getByText('Tap to enable sound'));
-    expect(bell.enable).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /Sold out/ })).toBeNull();
+    expect(screen.queryByText('Tap to enable sound')).toBeNull();
+    expect(screen.getByLabelText('Current date')).toBeTruthy();
     expect(screen.getByText(/No open orders/)).toBeTruthy();
   });
 
@@ -150,8 +210,8 @@ describe('ProKitchenBoard remakes', () => {
   it('marks a remake ticket', () => {
     renderBoard([row('r', 'Tibs', 'not_started', { remakeOf: 'first' }), row('a', 'Shiro', 'not_started')]);
 
-    expect(within(screen.getByTestId('ticket-r')).getByText('REMAKE')).toBeTruthy();
-    expect(within(screen.getByTestId('ticket-a')).queryByText('REMAKE')).toBeNull();
+    expect(within(screen.getByTestId('ticket-r')).getByText('Remake')).toBeTruthy();
+    expect(within(screen.getByTestId('ticket-a')).queryByText('Remake')).toBeNull();
   });
 });
 
@@ -197,22 +257,5 @@ describe('ProKitchenBoard while loading', () => {
 
     rerender(<ProKitchenBoard orders={[row('a', 'Tibs', 'not_started')]} role="chef" bell={bell} onOrderStatusChange={vi.fn()} now={NOW} />);
     expect(bell.ring).not.toHaveBeenCalled();
-  });
-});
-
-describe('ProKitchenBoard sold out', () => {
-  it('lets the chef open the sold-out list', () => {
-    const onOpenSoldOut = vi.fn();
-    render(
-      <ProKitchenBoard orders={[]} role="chef" bell={makeBell()} onOrderStatusChange={vi.fn()} onOpenSoldOut={onOpenSoldOut} soldOutCount={0} now={NOW} />
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Sold out' }));
-    expect(onOpenSoldOut).toHaveBeenCalledTimes(1);
-  });
-
-  it('hides the button when the screen cannot change sold out', () => {
-    renderBoard([]);
-    expect(screen.queryByRole('button', { name: /Sold out/ })).toBeNull();
   });
 });
