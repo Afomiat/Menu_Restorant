@@ -286,7 +286,7 @@ func (u *orderUsecase) UndoOrder(ctx context.Context, tenantID, orderID uuid.UUI
 }
 
 func (u *orderUsecase) UpdateKitchenStatus(ctx context.Context, actor domain.Actor, tenantID, orderID uuid.UUID, status domain.OrderStatus) (*domain.Order, error) {
-	if !domain.CanSetOrderStatus(actor.Role, status) {
+	if !u.mayMoveOrder(ctx, actor, tenantID, status) {
 		return nil, domain.ErrStatusNotAllowed
 	}
 
@@ -363,6 +363,23 @@ func (u *orderUsecase) ForgetMenuItem(itemID uuid.UUID) {
 	u.cacheMu.Lock()
 	delete(u.itemCache, itemID)
 	u.cacheMu.Unlock()
+}
+
+// mayMoveOrder applies the role rule, and lets the manager run the kitchen below Pro
+func (u *orderUsecase) mayMoveOrder(ctx context.Context, actor domain.Actor, tenantID uuid.UUID, status domain.OrderStatus) bool {
+	if domain.CanSetOrderStatus(actor.Role, status) {
+		return true
+	}
+	return actor.Role == domain.RoleManager && u.managerRunsKitchen(ctx, tenantID)
+}
+
+func (u *orderUsecase) managerRunsKitchen(ctx context.Context, tenantID uuid.UUID) bool {
+	tenant, err := u.tenantRepo.GetByID(ctx, tenantID)
+	return err == nil && domain.ManagerRunsKitchen(tenant)
+}
+
+func (u *orderUsecase) MayCancelKitchenOrders(ctx context.Context, actor domain.Actor, tenantID uuid.UUID) bool {
+	return u.mayMoveOrder(ctx, actor, tenantID, domain.StatusCancelled)
 }
 
 func (u *orderUsecase) BulkCancelAllActive(ctx context.Context, tenantID uuid.UUID) error {

@@ -78,7 +78,10 @@ type mockMenuRepo struct {
 	item     *domain.MenuItem
 	category *domain.Category
 	modifier *domain.Modifier
-	err      error
+	// hidden dish and category: only the manager's full list returns them
+	hiddenItem     *domain.MenuItem
+	hiddenCategory *domain.Category
+	err            error
 }
 
 func (m *mockMenuRepo) ListCategories(ctx context.Context, tenantID uuid.UUID) ([]domain.Category, error) {
@@ -86,6 +89,20 @@ func (m *mockMenuRepo) ListCategories(ctx context.Context, tenantID uuid.UUID) (
 		return []domain.Category{*m.category}, nil
 	}
 	return nil, m.err
+}
+func (m *mockMenuRepo) ListAllCategories(ctx context.Context, tenantID uuid.UUID) ([]domain.Category, error) {
+	categories, err := m.ListCategories(ctx, tenantID)
+	if m.hiddenCategory != nil {
+		categories = append(categories, *m.hiddenCategory)
+	}
+	return categories, err
+}
+func (m *mockMenuRepo) ListAllMenuItems(ctx context.Context, tenantID uuid.UUID) ([]domain.MenuItem, error) {
+	items, err := m.ListMenuItems(ctx, tenantID)
+	if m.hiddenItem != nil {
+		items = append(items, *m.hiddenItem)
+	}
+	return items, err
 }
 func (m *mockMenuRepo) GetCategoryByID(ctx context.Context, tenantID, categoryID uuid.UUID) (*domain.Category, error) {
 	return m.category, m.err

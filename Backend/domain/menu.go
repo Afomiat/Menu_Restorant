@@ -86,11 +86,15 @@ type Modifier struct {
 // MenuRepository defines the persistence contract for categories and items
 type MenuRepository interface {
 	ListCategories(ctx context.Context, tenantID uuid.UUID) ([]Category, error)
+	// ListAllCategories includes hidden categories, for the manager's dashboard
+	ListAllCategories(ctx context.Context, tenantID uuid.UUID) ([]Category, error)
 	GetCategoryByID(ctx context.Context, tenantID, categoryID uuid.UUID) (*Category, error)
 	CreateCategory(ctx context.Context, cat *Category) error
 	UpdateCategory(ctx context.Context, cat *Category) error
 	DeleteCategory(ctx context.Context, tenantID, categoryID uuid.UUID) error
 	ListMenuItems(ctx context.Context, tenantID uuid.UUID) ([]MenuItem, error)
+	// ListAllMenuItems includes hidden dishes, for the manager's dashboard
+	ListAllMenuItems(ctx context.Context, tenantID uuid.UUID) ([]MenuItem, error)
 	ListItemsByCategory(ctx context.Context, tenantID uuid.UUID, categoryID uuid.UUID) ([]MenuItem, error)
 	GetItemByID(ctx context.Context, tenantID, itemID uuid.UUID) (*MenuItem, error)
 	CreateItem(ctx context.Context, item *MenuItem) error
@@ -104,6 +108,8 @@ type MenuRepository interface {
 // MenuUsecase defines the business logic contract for menu viewing & management
 type MenuUsecase interface {
 	GetFullMenu(ctx context.Context, slug string) (*FullMenu, error)
+	// GetAdminMenu is the full menu as the manager edits it: hidden dishes and categories included
+	GetAdminMenu(ctx context.Context, tenantID uuid.UUID) (*FullMenu, error)
 	ListCategories(ctx context.Context, tenantID uuid.UUID) ([]Category, error)
 	CreateCategory(ctx context.Context, input CreateCategoryInput) (*Category, error)
 	UpdateCategory(ctx context.Context, input UpdateCategoryInput) (*Category, error)

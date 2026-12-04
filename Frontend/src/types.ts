@@ -9,7 +9,12 @@ export interface MenuItem {
   imageUrl: string;
   tags: ('vegetarian' | 'spicy' | 'gluten-free' | 'vegan' | 'chef-pick')[];
   allergens?: string[];
+  /** Customers can order it: neither sold out nor hidden. */
   available: boolean;
+  /** Temporarily out: still on the menu with a SOLD OUT badge. */
+  soldOut?: boolean;
+  /** Taken off the customer menu; only the manager still sees it. */
+  hidden?: boolean;
   weightLabel?: string; // e.g. "500 CR", "410 GR"
   badge?: string; // e.g. "-25%", "POPULAR", "NEW"
   variants?: { name: string; priceAdjustment: number }[];

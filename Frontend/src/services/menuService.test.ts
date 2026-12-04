@@ -20,6 +20,7 @@ vi.mock('./apiClient', async () => {
 import {
   createAdminItem,
   fetchActiveRestaurants,
+  fetchAdminMenu,
   fetchAdminTenantProfile,
   fetchRestaurantMenu,
   getSavedMenu,
@@ -38,6 +39,9 @@ const backendMenu = (plan: string) => ({
 beforeEach(() => {
   localStorage.clear();
   get.mockReset();
+  post.mockReset();
+  put.mockReset();
+  patch.mockReset();
 });
 
 afterEach(() => {
@@ -137,5 +141,47 @@ describe('Pro timings in menus and settings', () => {
 
     get.mockResolvedValueOnce({ data: { name: 'Bistro', slug: 'bistro', plan: 'pro', settings: { default_prep_minutes: 18 }, theme_config: {} } });
     expect((await fetchAdminTenantProfile())?.settings?.default_prep_minutes).toBe(18);
+  });
+});
+
+describe('sold out and hidden dishes', () => {
+  const row = (id: string, flags: { is_available: boolean; is_sold_out: boolean }) => ({
+    id, tenant_id: 't1', category_id: 'c', name: id, description: '', price: 60, image_url: '', tags: [], created_at: '', ...flags,
+  });
+
+  it('keeps sold out and hidden apart when reading a menu', async () => {
+    get.mockResolvedValueOnce({
+      data: {
+        ...backendMenu('pro').data,
+        items: [
+          row('buna', { is_available: true, is_sold_out: true }),
+          row('secret', { is_available: false, is_sold_out: false }),
+          row('tibs', { is_available: true, is_sold_out: false }),
+        ],
+      },
+    });
+    const menu = await fetchRestaurantMenu('bistro');
+    expect(menu.items.map((i) => [i.id, i.available, i.soldOut, i.hidden])).toEqual([
+      ['buna', false, true, false],
+      ['secret', false, false, true],
+      ['tibs', true, false, false],
+    ]);
+  });
+
+  it('loads the manager menu, hidden dishes included, from the admin endpoint', async () => {
+    get.mockResolvedValueOnce({
+      data: { ...backendMenu('pro').data, items: [row('secret', { is_available: false, is_sold_out: false })] },
+    });
+    const menu = await fetchAdminMenu();
+    expect(get).toHaveBeenCalledWith('/admin/menu');
+    expect(menu.items).toHaveLength(1);
+    expect(menu.items[0]).toMatchObject({ id: 'secret', hidden: true, soldOut: false });
+  });
+
+  it('saves a dish as hidden only when asked', async () => {
+    put.mockResolvedValue({ data: { id: 'buna' } });
+    await updateAdminItem('buna', { categoryId: 'c', name: 'Buna', price: 65, isAvailable: true });
+    await updateAdminItem('buna', { categoryId: 'c', name: 'Buna', price: 65, isAvailable: false });
+    expect(put.mock.calls.map((c) => c[1].is_available)).toEqual([true, false]);
   });
 });

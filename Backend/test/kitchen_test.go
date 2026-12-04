@@ -240,7 +240,8 @@ func TestCanSetOrderStatus(t *testing.T) {
 func TestOrderUsecase_UpdateKitchenStatus(t *testing.T) {
 	tenantID, waiterID := uuid.New(), uuid.New()
 	orderRepo := &mockOrderRepo{createdOrder: &domain.Order{TableNumber: "5"}}
-	uc := usecase.NewOrderUsecase(orderRepo, &mockTenantRepo{},
+	// A Pro restaurant: chefs and waiters do the kitchen steps, the manager only watches
+	uc := usecase.NewOrderUsecase(orderRepo, &mockTenantRepo{tenant: &domain.Tenant{ID: tenantID, Plan: domain.PlanPro}},
 		&mockTableRepo{table: &domain.RestaurantTable{TenantID: tenantID, TableNumber: "5", AssignedWaiterID: &waiterID}},
 		&mockMenuRepo{}, "secret")
 	chef := domain.Actor{ID: uuid.New(), Role: domain.RoleChef}
@@ -259,10 +260,10 @@ func TestOrderUsecase_UpdateKitchenStatus(t *testing.T) {
 	}
 	manager := domain.Actor{ID: uuid.New(), Role: domain.RoleManager}
 	if _, err := uc.UpdateKitchenStatus(context.Background(), manager, tenantID, uuid.New(), domain.StatusPreparing); !errors.Is(err, domain.ErrStatusNotAllowed) {
-		t.Fatalf("a manager must not start cooking, got %v", err)
+		t.Fatalf("on Pro a manager must not start cooking, got %v", err)
 	}
 	if _, err := uc.UpdateKitchenStatus(context.Background(), manager, tenantID, uuid.New(), domain.StatusCancelled); !errors.Is(err, domain.ErrStatusNotAllowed) {
-		t.Fatalf("a manager must not cancel a kitchen order, got %v", err)
+		t.Fatalf("on Pro a manager must not cancel a kitchen order, got %v", err)
 	}
 	if len(orderRepo.statusCalls) != 1 {
 		t.Fatal("a refused step must not reach the database")

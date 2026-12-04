@@ -35,9 +35,19 @@ vi.mock('../services/apiClient', async () => {
   const actual = await vi.importActual<typeof import('../services/apiClient')>('../services/apiClient');
   return { ...actual, getAdminToken: () => 'token', clearAdminToken: vi.fn() };
 });
+// The manager's full menu (hidden dishes included); by default the same empty menu as the public one
+const fetchAdminMenu = vi.fn();
+const updateAdminItem = vi.fn(async (..._args: unknown[]) => ({ id: 'saved' }));
+const deleteAdminCategory = vi.fn(async (..._args: unknown[]) => true);
 vi.mock('../services/menuService', async () => {
   const actual = await vi.importActual<typeof import('../services/menuService')>('../services/menuService');
-  return { ...actual, fetchAdminTenantProfile: vi.fn().mockResolvedValue({ name: 'Bistro', slug: 'bistro' }) };
+  return {
+    ...actual,
+    fetchAdminTenantProfile: vi.fn().mockResolvedValue({ name: 'Bistro', slug: 'bistro' }),
+    fetchAdminMenu: () => fetchAdminMenu(),
+    updateAdminItem: (...args: unknown[]) => updateAdminItem(...args),
+    deleteAdminCategory: (...args: unknown[]) => deleteAdminCategory(...args),
+  };
 });
 
 const dish = (name: string): MenuItem => ({
@@ -62,6 +72,7 @@ let kitchenOrders: CartItem[] = [];
 const updateTableOrdersStatus = vi.fn();
 const updateOrderStatus = vi.fn(async (..._args: unknown[]) => true);
 const fetchMyTables = vi.fn(async () => [] as unknown[]);
+const toggleAdminItemSoldOut = vi.fn(async (..._args: unknown[]) => true);
 const fetchAdminActiveOrders = vi.fn(async () => kitchenOrders.map((o) => ({ id: o.orderId })));
 vi.mock('../services/orderService', async () => {
   const actual = await vi.importActual<typeof import('../services/orderService')>('../services/orderService');
@@ -72,6 +83,7 @@ vi.mock('../services/orderService', async () => {
     updateTableOrdersStatus: (...args: unknown[]) => updateTableOrdersStatus(...args),
     updateOrderStatus: (...args: unknown[]) => updateOrderStatus(...args),
     fetchMyTables: () => fetchMyTables(),
+    toggleAdminItemSoldOut: (...args: unknown[]) => toggleAdminItemSoldOut(...args),
   };
 });
 
@@ -134,6 +146,10 @@ beforeEach(() => {
   problemSvc.fetchDecisions.mockReset();
   updateOrderStatus.mockClear();
   fetchMyTables.mockReset().mockResolvedValue([]);
+  fetchAdminMenu.mockReset().mockImplementation(async () => ({ meta: metaByPlan[currentPlan], categories: NO_CATEGORIES, items: NO_ITEMS }));
+  updateAdminItem.mockClear();
+  deleteAdminCategory.mockClear();
+  toggleAdminItemSoldOut.mockClear();
   wsOptions = {};
   kitchenOrders = [];
   currentPlan = 'pro';
@@ -173,6 +189,7 @@ describe('AdminDashboardPage top bar', () => {
 describe('AdminDashboardPage Start All (Plus kitchen)', () => {
   it('starts the new round without sending the ready dish back to cooking', async () => {
     currentPlan = 'plus';
+    signedInAs('chef');
     kitchenOrders = [order('Tibs', 'ready'), order('Coffee', 'not_started')];
     renderDashboard();
 
@@ -184,6 +201,49 @@ describe('AdminDashboardPage Start All (Plus kitchen)', () => {
     expect(await screen.findByText('Mark Ready')).toBeTruthy();
     expect(screen.getByText('Served')).toBeTruthy();
     expect(screen.queryByText('Start Cooking')).toBeNull();
+  });
+
+  it('puts a dish back to New when the server refuses to start it', async () => {
+    currentPlan = 'plus';
+    signedInAs('chef');
+    kitchenOrders = [order('Coffee', 'not_started')];
+    updateOrderStatus.mockRejectedValueOnce(new Error('insufficient permissions'));
+    renderDashboard();
+
+    fireEvent.click(await screen.findByText('Start Cooking'));
+
+    await waitFor(() => expect(updateOrderStatus).toHaveBeenCalled());
+    expect(await screen.findByText(/The server refused the change, so it was undone/)).toBeTruthy();
+    expect(screen.getByText('Start Cooking')).toBeTruthy();
+    expect(screen.queryByText('Mark Ready')).toBeNull();
+  });
+
+  it('puts back the dishes the server refuses after Start All', async () => {
+    currentPlan = 'plus';
+    signedInAs('chef');
+    kitchenOrders = [order('Coffee', 'not_started')];
+    updateTableOrdersStatus.mockResolvedValueOnce([kitchenOrders[0].orderId]);
+    renderDashboard();
+
+    fireEvent.click(await screen.findByText('Start All'));
+
+    expect(await screen.findByText(/The server refused one dish at this table, so it was undone/)).toBeTruthy();
+    expect(screen.getByText('Start Cooking')).toBeTruthy();
+  });
+
+  it('lets a Plus manager run the kitchen, since Plus has no chef or waiter accounts', async () => {
+    currentPlan = 'plus';
+    signedInAs('manager');
+    kitchenOrders = [order('Tibs', 'ready'), order('Coffee', 'not_started')];
+    renderDashboard('/bistro/admin?view=kitchen');
+
+    fireEvent.click(await screen.findByText('Start All'));
+    expect(updateTableOrdersStatus).toHaveBeenCalledWith('bistro', '5', 'preparing');
+    expect(screen.getByText('Clear Kitchen')).toBeTruthy();
+
+    // The manager also marks food served, as there are no waiters on Plus
+    fireEvent.click(await screen.findByText('Served'));
+    await waitFor(() => expect(updateOrderStatus).toHaveBeenCalledWith('bistro', kitchenOrders[0].orderId, 'complete'));
   });
 });
 
@@ -556,5 +616,130 @@ describe('AdminDashboardPage problems and reports (Pro)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save Settings' }));
     expect(root.style.getPropertyValue('--admin-primary')).toBe('#2563EB');
     expect(root.style.getPropertyValue('--admin-secondary')).toBe('#0F766E');
+  });
+});
+
+describe('AdminDashboardPage sold out and hidden dishes', () => {
+  const buna: MenuItem = { ...dish('Buna'), id: 'buna', available: false, soldOut: true, hidden: false };
+  const secret: MenuItem = { ...dish('Secret'), id: 'secret', available: false, soldOut: false, hidden: true };
+  const tibs: MenuItem = { ...dish('Tibs'), id: 'tibs', available: true, soldOut: false, hidden: false };
+
+  beforeEach(() => {
+    signedInAs('manager');
+    fetchAdminMenu.mockResolvedValue({ meta: metaByPlan.pro, categories: [], items: [buna, secret, tibs] });
+  });
+
+  async function editDish(name: string) {
+    const card = (await screen.findByText(name)).closest('.admin-dish-card') as HTMLElement;
+    fireEvent.click(within(card).getByLabelText('Dish actions'));
+    fireEvent.click(within(card).getByText('Edit Dish'));
+  }
+
+  it('shows the manager hidden dishes from the full menu, marked Hidden', async () => {
+    renderDashboard();
+    expect(await screen.findByText('Secret')).toBeTruthy();
+    expect(screen.getByText('HIDDEN')).toBeTruthy();
+    expect(screen.getByText('SOLD OUT')).toBeTruthy();
+  });
+
+  it('does not load the full menu for staff who cannot edit it', async () => {
+    signedInAs('chef');
+    renderDashboard();
+    await screen.findAllByText('Kitchen Orders');
+    expect(fetchAdminMenu).not.toHaveBeenCalled();
+  });
+
+  it('keeps a sold-out dish shown on the menu when its price is edited', async () => {
+    renderDashboard();
+    await editDish('Buna');
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '65' } });
+    fireEvent.click(screen.getByText('Save Changes'));
+
+    await waitFor(() => expect(updateAdminItem).toHaveBeenCalledTimes(1));
+    expect(updateAdminItem.mock.calls[0]).toEqual(['buna', expect.objectContaining({ price: 65, isAvailable: true })]);
+    expect(toggleAdminItemSoldOut).not.toHaveBeenCalled();
+  });
+
+  it('hides a dish only through the Hide box, leaving its stock alone', async () => {
+    renderDashboard();
+    await editDish('Tibs');
+    fireEvent.click(screen.getByLabelText('Hide from the customer menu'));
+    fireEvent.click(screen.getByText('Save Changes'));
+
+    await waitFor(() => expect(updateAdminItem).toHaveBeenCalledTimes(1));
+    expect(updateAdminItem.mock.calls[0]).toEqual(['tibs', expect.objectContaining({ isAvailable: false })]);
+    expect(toggleAdminItemSoldOut).not.toHaveBeenCalled();
+  });
+
+  it('shows a hidden dish again from the form', async () => {
+    renderDashboard();
+    await editDish('Secret');
+    fireEvent.click(screen.getByLabelText('Hide from the customer menu'));
+    fireEvent.click(screen.getByText('Save Changes'));
+
+    await waitFor(() => expect(updateAdminItem).toHaveBeenCalledTimes(1));
+    expect(updateAdminItem.mock.calls[0]).toEqual(['secret', expect.objectContaining({ isAvailable: true })]);
+  });
+
+  it('marks sold out from the form through the sold-out endpoint, not by hiding', async () => {
+    renderDashboard();
+    await editDish('Tibs');
+    fireEvent.click(screen.getByLabelText('In stock (untick to show it as Sold Out)'));
+    fireEvent.click(screen.getByText('Save Changes'));
+
+    await waitFor(() => expect(toggleAdminItemSoldOut).toHaveBeenCalledWith('tibs', true));
+    expect(updateAdminItem.mock.calls[0]).toEqual(['tibs', expect.objectContaining({ isAvailable: true })]);
+  });
+
+  it('toggles stock on the card without hiding the dish', async () => {
+    renderDashboard();
+    const card = (await screen.findByText('Buna')).closest('.admin-dish-card') as HTMLElement;
+    fireEvent.click(within(card).getByText('Sold Out'));
+
+    await waitFor(() => expect(toggleAdminItemSoldOut).toHaveBeenCalledWith('buna', false));
+    expect(updateAdminItem).not.toHaveBeenCalled();
+  });
+});
+
+describe('AdminDashboardPage stock filter and category delete', () => {
+  const mains = { id: 'mains', name: 'Mains', sortOrder: 1 };
+  const buna: MenuItem = { ...dish('Buna'), id: 'buna', categoryId: 'mains', available: false, soldOut: true, hidden: false };
+  const secret: MenuItem = { ...dish('Secret'), id: 'secret', categoryId: 'mains', available: false, soldOut: false, hidden: true };
+  const tibs: MenuItem = { ...dish('Tibs'), id: 'tibs', categoryId: 'mains', available: true, soldOut: false, hidden: false };
+
+  beforeEach(() => signedInAs('manager'));
+
+  const tab = (label: string) => within(screen.getByRole('group', { name: 'Show' })).getByText(label).closest('button') as HTMLElement;
+
+  it('counts a hidden dish as in stock, not sold out', async () => {
+    fetchAdminMenu.mockResolvedValue({ meta: metaByPlan.pro, categories: [mains], items: [buna, secret, tibs] });
+    renderDashboard();
+    await screen.findByText('Secret');
+    expect(tab('Sold out').textContent).toBe('Sold out1');
+    expect(tab('In stock').textContent).toBe('In stock2');
+  });
+
+  it('leaves hidden dishes out of the sold-out list', async () => {
+    fetchAdminMenu.mockResolvedValue({ meta: metaByPlan.pro, categories: [mains], items: [secret, tibs] });
+    renderDashboard();
+    await screen.findByText('Secret');
+    fireEvent.click(tab('Sold out'));
+    fireEvent.click(await screen.findByText('Manage Sold Out Dishes'));
+    expect(screen.getByText(/of 1 dishes marked as Sold Out/)).toBeTruthy();
+  });
+
+  it('warns that deleting a category deletes its dishes, then removes them from the screen', async () => {
+    fetchAdminMenu.mockResolvedValue({ meta: metaByPlan.pro, categories: [mains], items: [buna, tibs] });
+    renderDashboard();
+    const card = (await screen.findByText('Mains')).closest('.admin-category-card') as HTMLElement;
+    fireEvent.click(within(card).getByLabelText('Category options'));
+    fireEvent.click(within(card).getByText('Delete'));
+
+    expect(screen.getByText(/Deleting the category also deletes all of them, and this cannot be undone/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Category' }));
+
+    await waitFor(() => expect(deleteAdminCategory).toHaveBeenCalledWith('mains'));
+    await waitFor(() => expect(screen.queryByText('Tibs')).toBeNull());
+    expect(screen.queryByText('Buna')).toBeNull();
   });
 });

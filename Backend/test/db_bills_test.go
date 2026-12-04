@@ -380,3 +380,24 @@ func TestDB_RescanAlertsForNewCustomersOnly(t *testing.T) {
 		t.Fatalf("expected the waiter and managers alerted, got %s %+v", event, to)
 	}
 }
+
+// With no cashier on shift the manager confirms the money the waiter brings
+func TestDB_ManagerConfirmsCollectedBill(t *testing.T) {
+	w := newBillWorld(t)
+	ctx := context.Background()
+	billID := w.order("5", 670, "s1")
+
+	if _, err := w.uc.Confirm(ctx, w.hana, w.tenant.ID, billID); !errors.Is(err, domain.ErrBillState) {
+		t.Fatalf("a bill must be collected before it is confirmed, got %v", err)
+	}
+	if _, err := w.uc.Collect(ctx, w.abebe, w.tenant.ID, billID, domain.CollectInput{Amount: 670, Method: domain.PayCash}); err != nil {
+		t.Fatal(err)
+	}
+	confirmed, err := w.uc.Confirm(ctx, w.hana, w.tenant.ID, billID)
+	if err != nil || confirmed.Status != domain.BillConfirmed {
+		t.Fatalf("expected the manager to confirm the bill, got %+v %v", confirmed, err)
+	}
+	if confirmed.ConfirmedBy == nil || *confirmed.ConfirmedBy != w.hana.ID {
+		t.Fatalf("the bill must record the manager as the one who confirmed it, got %v", confirmed.ConfirmedBy)
+	}
+}

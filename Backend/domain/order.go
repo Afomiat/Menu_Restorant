@@ -77,8 +77,15 @@ type Actor struct {
 
 var ErrStatusNotAllowed = errors.New("your role cannot move an order to this status")
 
+// ManagerRunsKitchen: below Pro a restaurant has no staff accounts, so its manager does every
+// kitchen step itself (start, ready, served, cancel). On Pro the chef and waiters do them.
+func ManagerRunsKitchen(tenant *Tenant) bool {
+	return tenant != nil && !tenant.HasPlan(PlanPro)
+}
+
 // CanSetOrderStatus says which role moves an order to which status: chefs cook,
-// waiters mark ready food served, and the Azai team can do everything. Managers only supervise.
+// waiters mark ready food served, and the Azai team can do everything. On Pro, managers only
+// supervise; below Pro see ManagerRunsKitchen.
 func CanSetOrderStatus(role Role, status OrderStatus) bool {
 	switch role {
 	case RoleSuperAdmin:
@@ -155,6 +162,8 @@ type OrderUsecase interface {
 	GetActiveKitchenOrders(ctx context.Context, tenantID uuid.UUID) ([]Order, error)
 	BulkCancelTableOrders(ctx context.Context, tenantID uuid.UUID, tableNumber string) error
 	BulkCancelAllActive(ctx context.Context, tenantID uuid.UUID) error
+	// MayCancelKitchenOrders says whether this person may cancel orders from the kitchen screen
+	MayCancelKitchenOrders(ctx context.Context, actor Actor, tenantID uuid.UUID) bool
 	// ForgetMenuItem drops the remembered price and stock of an item after staff change it
 	ForgetMenuItem(itemID uuid.UUID)
 }

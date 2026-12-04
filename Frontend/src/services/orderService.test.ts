@@ -59,6 +59,24 @@ describe('updateTableOrdersStatus', () => {
     expect(patch).toHaveBeenCalledTimes(1);
     expect(patch).toHaveBeenCalledWith('/admin/orders/coffee-0000-0000-0000-000000000000/status', { status: 'preparing' });
   });
+
+  it('returns no refused orders when the server accepts every change', async () => {
+    saveRestaurantOrders('bistro', [order('tea', 'not_started'), order('coffee', 'not_started')]);
+    expect(await updateTableOrdersStatus('bistro', '5', 'preparing')).toEqual([]);
+  });
+
+  it('returns and rolls back the orders the server refuses', async () => {
+    saveRestaurantOrders('bistro', [order('tea', 'not_started'), order('coffee', 'not_started')]);
+    patch.mockImplementation(async (path: string) => {
+      if (path.includes('coffee')) throw new Error('forbidden');
+      return {};
+    });
+
+    const refused = await updateTableOrdersStatus('bistro', '5', 'preparing');
+
+    expect(refused).toEqual(['coffee-0000-0000-0000-000000000000']);
+    expect(getRestaurantOrders('bistro').map((o) => o.status)).toEqual(['preparing', 'not_started']);
+  });
 });
 
 describe('updateTableOrdersStatus Mark All Ready and Served', () => {

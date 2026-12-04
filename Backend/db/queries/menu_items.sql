@@ -4,6 +4,13 @@ FROM menu_items
 WHERE tenant_id = $1 AND is_available = TRUE
 ORDER BY name ASC;
 
+-- name: ListAllMenuItemsByTenant :many
+-- Every dish, hidden ones included, for the manager's dashboard
+SELECT id, tenant_id, category_id, name, description, price, image_url, tags, is_available, is_sold_out, created_at, prep_minutes
+FROM menu_items
+WHERE tenant_id = $1
+ORDER BY name ASC;
+
 -- name: ListMenuItemsByCategory :many
 SELECT id, tenant_id, category_id, name, description, price, image_url, tags, is_available, is_sold_out, created_at, prep_minutes
 FROM menu_items

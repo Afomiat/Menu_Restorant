@@ -56,6 +56,26 @@ func (ctrl *MenuController) GetFullMenu(c *gin.Context) {
 	})
 }
 
+// GetAdminMenu handles GET /api/v1/admin/menu
+// Same shape as the public menu, but with hidden dishes and categories, so the manager can show them again
+func (ctrl *MenuController) GetAdminMenu(c *gin.Context) {
+	tenantID, ok := middleware.GetTenantIDFromContext(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "restaurant tenant identification missing"})
+		return
+	}
+
+	menu, err := ctrl.menuUsecase.GetAdminMenu(c.Request.Context(), tenantID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data": menu,
+	})
+}
+
 // ToggleSoldOut handles PATCH /api/v1/admin/items/:id/sold-out
 // Allows staff to immediately mark an 86'd item as sold out or back in stock
 func (ctrl *MenuController) ToggleSoldOut(c *gin.Context) {

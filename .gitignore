@@ -37,3 +37,7 @@ Backend/bin/
 Backend/uploads/
 *.exe
 *.zip
+
+# Test-run cache and the empty lock file npm writes when run from the repo root
+.vite/
+/package-lock.json

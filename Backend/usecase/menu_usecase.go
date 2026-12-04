@@ -54,6 +54,31 @@ func (u *menuUsecase) GetFullMenu(ctx context.Context, slug string) (*domain.Ful
 	}, nil
 }
 
+// GetAdminMenu loads the menu the manager edits: unlike the public menu it keeps hidden dishes and
+// categories, so they can be shown again
+func (u *menuUsecase) GetAdminMenu(ctx context.Context, tenantID uuid.UUID) (*domain.FullMenu, error) {
+	tenant, err := u.tenantRepo.GetByID(ctx, tenantID)
+	if err != nil || tenant == nil {
+		return nil, errors.New("restaurant not found")
+	}
+
+	categories, err := u.menuRepo.ListAllCategories(ctx, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load categories: %w", err)
+	}
+
+	items, err := u.menuRepo.ListAllMenuItems(ctx, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load menu items: %w", err)
+	}
+
+	return &domain.FullMenu{
+		Tenant:     tenant,
+		Categories: categories,
+		Items:      items,
+	}, nil
+}
+
 func (u *menuUsecase) ListCategories(ctx context.Context, tenantID uuid.UUID) ([]domain.Category, error) {
 	return u.menuRepo.ListCategories(ctx, tenantID)
 }

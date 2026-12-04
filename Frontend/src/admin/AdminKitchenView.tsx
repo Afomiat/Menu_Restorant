@@ -40,10 +40,23 @@ interface AdminKitchenViewProps {
   onTableCancel?: (tableNumber: string) => void;
   onClearAllQueue?: () => void;
   onClearHistory?: () => void;
-  onUpgradePlan?: () => void;
   /** Omit the inner h1 when the dashboard top bar already shows it. */
   hideTitle?: boolean;
+  /** View only: for someone who may watch the kitchen but not move or cancel orders (the server enforces it). */
+  readOnly?: boolean;
 }
+
+// What the view-only kitchen shows in place of the buttons
+const READ_ONLY_STATUS_LABEL: Partial<Record<OrderStatus, string>> = {
+  pending_grace: 'New',
+  not_started: 'New',
+  received: 'New',
+  preparing: 'Cooking',
+  ready: 'Ready',
+  complete: 'Served',
+  delivered: 'Served',
+  cancelled: 'Cancelled',
+};
 
 export default function AdminKitchenView({
   slug,
@@ -56,8 +69,8 @@ export default function AdminKitchenView({
   onTableCancel,
   onClearAllQueue,
   onClearHistory,
-  onUpgradePlan,
   hideTitle = false,
+  readOnly = false,
 }: AdminKitchenViewProps) {
   const [filterTab, setFilterTab] = useState<'active' | 'cooking' | 'ready' | 'history'>('active');
   const [searchQuery, setSearchQuery] = useState('');
@@ -394,33 +407,13 @@ const confirmClearHistory = () => {
             </div>
           </div>
 
+          {/* Plans are changed by the Azai team; there is no self-service upgrade */}
+          <p role="note" style={{ fontSize: '14px', color: 'var(--admin-text-muted, #637381)', margin: '0 auto 20px auto', maxWidth: '520px' }}>
+            To move to the Plus plan, contact the Azai team. They switch the plan for you, and the kitchen screen opens straight away.
+          </p>
+
           {/* Action Buttons */}
           <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
-            {onUpgradePlan && (
-              <button
-                type="button"
-                className="admin-save-pill-btn"
-                onClick={onUpgradePlan}
-                style={{
-                  padding: '14px 28px',
-                  fontSize: '15px',
-                  fontWeight: 800,
-                  borderRadius: '12px',
-                  background: 'var(--admin-primary)',
-                  border: 'none',
-                  color: '#ffffff',
-                  boxShadow: '0 8px 20px -4px color-mix(in srgb, var(--admin-primary) 40%, transparent)',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                }}
-              >
-                <span>🚀</span>
-                <span>Upgrade to Plus (Instant Activation)</span>
-              </button>
-            )}
-
             {onBackToMenu && (
               <button
                 type="button"
@@ -494,7 +487,7 @@ const confirmClearHistory = () => {
             </button>
           )}
 
-          {safeOrders.length > 0 && (
+          {!readOnly && safeOrders.length > 0 && (
             <button
               type="button"
               className="admin-sec-pill-btn"
@@ -660,6 +653,7 @@ const confirmClearHistory = () => {
                   </div>
 
                   {/* Table-wide Batch Actions */}
+                  {!readOnly && (
                   <div className="admin-kitchen-card-header-actions">
                     {hasNew && (
                       <button
@@ -725,6 +719,7 @@ const confirmClearHistory = () => {
                       <Trash2 size={14} />
                     </button>
                   </div>
+                  )}
                 </div>
 
                 {/* Table Dishes List */}
@@ -776,6 +771,12 @@ const confirmClearHistory = () => {
 
                         {/* Status Indicator & Positive Progression Action */}
                         <div className="admin-kitchen-dish-right">
+                          {readOnly ? (
+                            <span className={`admin-kitchen-status-pill ${status}`}>
+                              <span>{READ_ONLY_STATUS_LABEL[status] ?? status}</span>
+                            </span>
+                          ) : (
+                          <>
                           {status === 'not_started' && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                               <button
@@ -879,6 +880,8 @@ const confirmClearHistory = () => {
                             <span className="admin-kitchen-status-pill cancelled">
                               <span>Cancelled</span>
                             </span>
+                          )}
+                          </>
                           )}
                         </div>
                       </div>

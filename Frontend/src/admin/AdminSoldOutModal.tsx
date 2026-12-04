@@ -3,6 +3,7 @@ import { X, Search, CheckSquare, Square, AlertCircle, Save } from 'lucide-react'
 import type { MenuItem } from '../types';
 import { formatCurrency } from '../utils/currency';
 import { DISH_PLACEHOLDER } from '../utils/images';
+import { isSoldOut } from '../utils/dish';
 
 interface AdminSoldOutModalProps {
   isOpen: boolean;
@@ -19,7 +20,7 @@ export default function AdminSoldOutModal({
   onClose,
   onSaveSoldOut,
 }: AdminSoldOutModalProps) {
-  // Set of item IDs that are marked as sold out (available === false)
+  // Set of item IDs that are marked as sold out
   const [soldOutIds, setSoldOutIds] = useState<Set<string>>(new Set());
   const [searchFilter, setSearchFilter] = useState('');
   const prevOpenRef = useRef(false);
@@ -28,7 +29,7 @@ export default function AdminSoldOutModal({
     if (isOpen && !prevOpenRef.current) {
       const initial = new Set<string>();
       items.forEach((it) => {
-        if (it.available === false) {
+        if (isSoldOut(it)) {
           initial.add(it.id);
         }
       });

@@ -82,6 +82,40 @@ func (q *Queries) GetCategoryByID(ctx context.Context, arg GetCategoryByIDParams
 	return i, err
 }
 
+const listAllCategoriesByTenant = `-- name: ListAllCategoriesByTenant :many
+SELECT id, tenant_id, name, sort_order, is_active
+FROM categories
+WHERE tenant_id = $1
+ORDER BY sort_order ASC, name ASC
+`
+
+// Every category, hidden ones included, for the manager's dashboard
+func (q *Queries) ListAllCategoriesByTenant(ctx context.Context, tenantID pgtype.UUID) ([]Category, error) {
+	rows, err := q.db.Query(ctx, listAllCategoriesByTenant, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Category{}
+	for rows.Next() {
+		var i Category
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Name,
+			&i.SortOrder,
+			&i.IsActive,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCategoriesByTenant = `-- name: ListCategoriesByTenant :many
 SELECT id, tenant_id, name, sort_order, is_active
 FROM categories

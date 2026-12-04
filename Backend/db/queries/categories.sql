@@ -4,6 +4,13 @@ FROM categories
 WHERE tenant_id = $1 AND is_active = TRUE
 ORDER BY sort_order ASC, name ASC;
 
+-- name: ListAllCategoriesByTenant :many
+-- Every category, hidden ones included, for the manager's dashboard
+SELECT id, tenant_id, name, sort_order, is_active
+FROM categories
+WHERE tenant_id = $1
+ORDER BY sort_order ASC, name ASC;
+
 -- name: GetCategoryByID :one
 SELECT id, tenant_id, name, sort_order, is_active
 FROM categories

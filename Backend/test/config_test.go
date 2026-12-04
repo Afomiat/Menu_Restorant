@@ -77,3 +77,44 @@ func TestConfig_EnvironmentVariablesWin(t *testing.T) {
 		t.Fatalf("expected the environment variable to win (as on Render), got %q", cfg.DBUrl)
 	}
 }
+
+// In production the server must not start with the secrets written in the code
+func TestConfig_ProductionRefusesDefaultSecrets(t *testing.T) {
+	cases := map[string]string{
+		"no secrets set":            "ENVIRONMENT=production\nDB_URL=postgres://db/prod\n",
+		"default JWT secret":        "ENVIRONMENT=production\nDB_URL=postgres://db/prod\nJWT_SECRET=azai-restaurant-jwt-secret-key-32-chars\nQR_SECRET_KEY=a-real-qr-secret-0123456789abcdef\n",
+		"default QR secret":         "ENVIRONMENT=production\nDB_URL=postgres://db/prod\nJWT_SECRET=a-real-jwt-secret-0123456789abcdef\nQR_SECRET_KEY=azai-restaurant-menu-qr-secret-key-32-chars\n",
+		"no database in production": "ENVIRONMENT=production\nJWT_SECRET=a-real-jwt-secret-0123456789abcdef\nQR_SECRET_KEY=a-real-qr-secret-0123456789abcdef\n",
+	}
+	for name, env := range cases {
+		t.Run(name, func(t *testing.T) {
+			clearConfigEnv(t)
+			dir := t.TempDir()
+			writeFile(t, dir, ".env", env)
+			if _, err := config.LoadConfig(dir); err == nil {
+				t.Fatal("expected the production config to be refused")
+			}
+		})
+	}
+}
+
+func TestConfig_ProductionStartsWithRealSecrets(t *testing.T) {
+	clearConfigEnv(t)
+	dir := t.TempDir()
+	writeFile(t, dir, ".env", "ENVIRONMENT=production\nDB_URL=postgres://db/prod\nJWT_SECRET=a-real-jwt-secret-0123456789abcdef\nQR_SECRET_KEY=a-real-qr-secret-0123456789abcdef\n")
+	cfg, err := config.LoadConfig(dir)
+	if err != nil || cfg.JWTSecret != "a-real-jwt-secret-0123456789abcdef" {
+		t.Fatalf("expected production to start with real secrets, got %+v %v", cfg, err)
+	}
+}
+
+// Local development keeps working without any secrets set
+func TestConfig_DevelopmentUsesDefaultSecrets(t *testing.T) {
+	clearConfigEnv(t)
+	dir := t.TempDir()
+	writeFile(t, dir, ".env", "DB_URL=postgres://localhost/dev\n")
+	cfg, err := config.LoadConfig(dir)
+	if err != nil || cfg.Environment != "development" || cfg.JWTSecret == "" {
+		t.Fatalf("expected development defaults, got %+v %v", cfg, err)
+	}
+}

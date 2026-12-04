@@ -72,6 +72,10 @@ type Querier interface {
 	ListActiveOrdersByTenant(ctx context.Context, tenantID pgtype.UUID) ([]ListActiveOrdersByTenantRow, error)
 	ListActiveTenants(ctx context.Context) ([]Tenant, error)
 	ListActivity(ctx context.Context, arg ListActivityParams) ([]ListActivityRow, error)
+	// Every category, hidden ones included, for the manager's dashboard
+	ListAllCategoriesByTenant(ctx context.Context, tenantID pgtype.UUID) ([]Category, error)
+	// Every dish, hidden ones included, for the manager's dashboard
+	ListAllMenuItemsByTenant(ctx context.Context, tenantID pgtype.UUID) ([]MenuItem, error)
 	ListBillPayments(ctx context.Context, billIds []pgtype.UUID) ([]ListBillPaymentsRow, error)
 	// Bills with their totals (orders not cancelled) and what has been paid.
 	// since: bills confirmed or walked out after this time are included; active ones always are.

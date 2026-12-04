@@ -178,6 +178,47 @@ func (q *Queries) GetModifierByIDAndMenuItemID(ctx context.Context, arg GetModif
 	return i, err
 }
 
+const listAllMenuItemsByTenant = `-- name: ListAllMenuItemsByTenant :many
+SELECT id, tenant_id, category_id, name, description, price, image_url, tags, is_available, is_sold_out, created_at, prep_minutes
+FROM menu_items
+WHERE tenant_id = $1
+ORDER BY name ASC
+`
+
+// Every dish, hidden ones included, for the manager's dashboard
+func (q *Queries) ListAllMenuItemsByTenant(ctx context.Context, tenantID pgtype.UUID) ([]MenuItem, error) {
+	rows, err := q.db.Query(ctx, listAllMenuItemsByTenant, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MenuItem{}
+	for rows.Next() {
+		var i MenuItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.CategoryID,
+			&i.Name,
+			&i.Description,
+			&i.Price,
+			&i.ImageUrl,
+			&i.Tags,
+			&i.IsAvailable,
+			&i.IsSoldOut,
+			&i.CreatedAt,
+			&i.PrepMinutes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMenuItemsByCategory = `-- name: ListMenuItemsByCategory :many
 SELECT id, tenant_id, category_id, name, description, price, image_url, tags, is_available, is_sold_out, created_at, prep_minutes
 FROM menu_items

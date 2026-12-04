@@ -14,6 +14,7 @@ import {
   deleteAdminCategory,
   updateAdminTenantTheme,
   fetchAdminTenantProfile,
+  fetchAdminMenu,
 } from '../services/menuService';
 import {
   saveRestaurantOrders,
@@ -45,6 +46,7 @@ import NoticeBanner, { type NoticeTone } from './NoticeBanner';
 import FinancePage from './FinancePage';
 import { BoardDatePill } from './AdminPageShell';
 import { isAdminView, type AdminView } from '../utils/adminViews';
+import { isSoldOut, withDishState } from '../utils/dish';
 import { useBell } from '../hooks/useBell';
 import { hasPlan } from '../utils/plan';
 
@@ -232,21 +234,39 @@ export default function AdminDashboardPage() {
     setToastState({ text: msg, key: toastSeqRef.current });
   };
 
-  // Sync loaded menu into local state
-  useEffect(() => {
-    if (initialMeta) {
-      setMeta(initialMeta);
-      setCategories(initialCategories);
-      setItems(initialItems);
-    }
-  }, [initialMeta, initialCategories, initialItems]);
-
   const [adminToken, setAdminToken] = useState<string | null>(getAdminToken());
   const [staffUser, setStaffUser] = useState<StaffUser | null>(getStoredStaff());
 
   // Each role sees its own screen. The backend enforces the same rules on every request.
   const staffRole = adminToken ? normalizeRole(staffUser?.role) ?? 'manager' : null;
   const isManager = canManage(staffRole);
+
+  // Sync loaded menu into local state. A manager of a live restaurant edits the full menu, which
+  // keeps hidden dishes and categories that the public menu leaves out, so they can be shown again.
+  useEffect(() => {
+    if (!initialMeta) return;
+    setMeta(initialMeta);
+    if (!(adminToken && isManager && initialMeta.slug)) {
+      setCategories(initialCategories);
+      setItems(initialItems);
+      return;
+    }
+    let cancelled = false;
+    fetchAdminMenu()
+      .then((full) => {
+        if (cancelled) return;
+        setCategories(full.categories);
+        setItems(full.items);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setCategories(initialCategories);
+        setItems(initialItems);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialMeta, initialCategories, initialItems, adminToken, isManager]);
   const isFinance = canViewFinance(staffRole);
   const isFinanceRole = staffRole === 'finance';
   // Waiters and cashiers (and finance staff without Pro) have no pages to switch between,
@@ -530,7 +550,19 @@ export default function AdminDashboardPage() {
   };
 
   // ── Optimistic Kitchen Order Handlers (Instant 0ms UI feedback) ───────────
+  // Kitchen changes show at once; when the server refuses one, these put the orders back as they were
+  const restoreKitchenOrders = (before: CartItem[], ids?: Set<string>) => {
+    setKitchenOrders((current) => {
+      const restored = ids
+        ? current.map((o) => (o.orderId && ids.has(o.orderId) ? before.find((b) => b.orderId === o.orderId) ?? o : o))
+        : before;
+      saveRestaurantOrders(slug, restored);
+      return restored;
+    });
+  };
+
   const handleKitchenOrderStatusChange = (orderId: string, status: OrderStatus) => {
+    const before = kitchenOrders;
     // 1. Optimistically update local React state immediately (0ms perceived latency)
     setKitchenOrders((prev) => {
       const updated = prev.map((o) =>
@@ -540,14 +572,16 @@ export default function AdminDashboardPage() {
       return updated;
     });
 
-    // 2. Persist to server in background with rollback warning
+    // 2. Persist to server; if it refuses, the order goes back to how it was
     updateOrderStatus(slug, orderId, status).catch((err) => {
       console.error('Failed to update order status on server:', err);
-      showToast('⚠️ Failed to sync status with server');
+      restoreKitchenOrders(before, new Set([orderId]));
+      showToast(`⚠️ The server refused the change, so it was undone: ${(err as Error)?.message || 'please try again'}`);
     });
   };
 
   const handleKitchenTableStatusChange = (tableNumber: string, status: OrderStatus) => {
+    const before = kitchenOrders;
     // 1. Optimistically update the orders at this table that the action moves forward
     setKitchenOrders((prev) =>
       prev.map((o) =>
@@ -555,14 +589,23 @@ export default function AdminDashboardPage() {
       )
     );
 
-    // 2. Save and persist to server in background; the service picks the same orders from saved state
-    updateTableOrdersStatus(slug, tableNumber, status).catch((err) => {
-      console.error('Failed to update table orders on server:', err);
-      showToast('⚠️ Failed to sync table status with server');
-    });
+    // 2. Save and persist to server; the service picks the same orders from saved state and returns the ones it refused
+    updateTableOrdersStatus(slug, tableNumber, status)
+      .then((refused) => {
+        if (refused?.length) {
+          restoreKitchenOrders(before, new Set(refused));
+          showToast(`⚠️ The server refused ${refused.length === 1 ? 'one dish' : `${refused.length} dishes`} at this table, so ${refused.length === 1 ? 'it was' : 'they were'} undone`);
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to update table orders on server:', err);
+        restoreKitchenOrders(before);
+        showToast('⚠️ The server refused the change, so it was undone');
+      });
   };
 
   const handleKitchenTableCancel = (tableNumber: string) => {
+    const before = kitchenOrders;
     // 1. Optimistic instant UI update
     setKitchenOrders((prev) => {
       const updated = prev.map((o) =>
@@ -576,11 +619,13 @@ export default function AdminDashboardPage() {
 
     cancelTableOrders(slug, tableNumber).catch((err) => {
       console.error('Failed to cancel table orders on server:', err);
-      showToast('⚠️ Failed to cancel table orders on server');
+      restoreKitchenOrders(before);
+      showToast('⚠️ The server refused to cancel these orders, so they were put back');
     });
   };
 
   const handleKitchenClearAllQueue = () => {
+    const before = kitchenOrders;
     // 1. Optimistic instant UI update
     setKitchenOrders((prev) => {
       const updated = prev.map((o) =>
@@ -594,7 +639,8 @@ export default function AdminDashboardPage() {
 
     cancelAllActiveOrders(slug).catch((err) => {
       console.error('Failed to clear kitchen queue on server:', err);
-      showToast('⚠️ Failed to clear queue on server');
+      restoreKitchenOrders(before);
+      showToast('⚠️ The server refused to clear the kitchen, so the orders were put back');
     });
   };
 
@@ -690,8 +736,9 @@ export default function AdminDashboardPage() {
   }, [items, selectedCategory]);
 
   const catTotalCount = categoryScopedItems.length;
-  const catInStockCount = categoryScopedItems.filter((it) => it.available !== false).length;
-  const catSoldOutCount = categoryScopedItems.filter((it) => it.available === false).length;
+  // Stock is about sold out only: a hidden dish is still in stock, it is just off the customer menu
+  const catInStockCount = categoryScopedItems.filter((it) => !isSoldOut(it)).length;
+  const catSoldOutCount = categoryScopedItems.filter((it) => isSoldOut(it)).length;
 
   // Filtered dishes with intelligent multi-field search and global matching
   const filteredItems = useMemo(() => {
@@ -707,8 +754,8 @@ export default function AdminDashboardPage() {
 
       const matchesStock =
         stockFilter === 'all' ||
-        (stockFilter === 'in-stock' && item.available !== false) ||
-        (stockFilter === 'out-of-stock' && item.available === false);
+        (stockFilter === 'in-stock' && !isSoldOut(item)) ||
+        (stockFilter === 'out-of-stock' && isSoldOut(item));
 
       return matchesSearch && matchesCat && matchesStock;
     });
@@ -778,7 +825,8 @@ export default function AdminDashboardPage() {
     price: item.price,
     imageUrl: item.imageUrl,
     tags: item.tags,
-    isAvailable: item.available !== false,
+    // "Available" on the server means shown on the menu; sold out is saved separately (setSoldOutOnBackend)
+    isAvailable: item.hidden !== true,
     prepMinutes: item.prepMinutes ?? null,
   });
 
@@ -801,15 +849,14 @@ export default function AdminDashboardPage() {
   };
 
   const handleToggleStock = (itemId: string) => {
-    const updated = items.map((it) =>
-      it.id === itemId ? { ...it, available: it.available === false ? true : false } : it
-    );
+    const updated = items.map((it) => (it.id === itemId ? withDishState(it, { soldOut: !isSoldOut(it) }) : it));
     const toggled = updated.find((it) => it.id === itemId);
     if (!toggled) return;
+    const nowSoldOut = isSoldOut(toggled);
     commitChange(
       { items: updated },
-      () => setSoldOutOnBackend(itemId, !toggled.available),
-      toggled.available ? `"${toggled.name}" is now In Stock` : `"${toggled.name}" marked as Sold Out`,
+      () => setSoldOutOnBackend(itemId, nowSoldOut),
+      nowSoldOut ? `"${toggled.name}" marked as Sold Out` : `"${toggled.name}" is now In Stock`,
       `Couldn't change stock for "${toggled.name}"`
     );
   };
@@ -825,11 +872,16 @@ export default function AdminDashboardPage() {
   };
 
   const handleSaveItem = (savedItem: MenuItem) => {
-    const exists = items.some((it) => it.id === savedItem.id);
-    if (exists) {
+    const previous = items.find((it) => it.id === savedItem.id);
+    if (previous) {
+      // Sold out has its own endpoint: the dish edit only saves it when the form changed it
+      const soldOutChanged = isSoldOut(previous) !== isSoldOut(savedItem);
       commitChange(
         { items: items.map((it) => (it.id === savedItem.id ? savedItem : it)) },
-        () => updateAdminItem(savedItem.id, toBackendItem(savedItem)).then(() => undefined),
+        async () => {
+          await updateAdminItem(savedItem.id, toBackendItem(savedItem));
+          if (soldOutChanged) await setSoldOutOnBackend(savedItem.id, isSoldOut(savedItem));
+        },
         `Saved "${savedItem.name}"`,
         `Couldn't save "${savedItem.name}"`
       );
@@ -842,6 +894,9 @@ export default function AdminDashboardPage() {
       async () => {
         const created = await createAdminItem(toBackendItem(savedItem));
         if (!created?.id) throw new Error('the server did not return the new dish');
+        // A new dish starts shown and in stock on the server; apply what the form chose
+        if (savedItem.hidden) await updateAdminItem(created.id, toBackendItem(savedItem));
+        if (isSoldOut(savedItem)) await setSoldOutOnBackend(created.id, true);
         // Swap the temporary client id for the database id so later edits reach the backend
         return { items: withNewItem.map((it) => (it.id === savedItem.id ? { ...it, id: created.id } : it)) };
       },
@@ -885,7 +940,8 @@ export default function AdminDashboardPage() {
     const deleting = categoryToDelete;
     setCategoryToDelete(null);
     commitChange(
-      { categories: categories.filter((c) => c.id !== deleting.id) },
+      // The server deletes the category's dishes with it, so they leave the screen too
+      { categories: categories.filter((c) => c.id !== deleting.id), items: items.filter((it) => it.categoryId !== deleting.id) },
       () => deleteAdminCategory(deleting.id).then(() => undefined),
       `Category "${deleting.name}" deleted`,
       `Couldn't delete category "${deleting.name}"`
@@ -897,9 +953,10 @@ export default function AdminDashboardPage() {
   };
 
   const handleSaveSoldOut = (soldOutIds: Set<string>) => {
-    const changed = items.filter((it) => (it.available === false) !== soldOutIds.has(it.id));
+    // Hidden dishes are not in the Sold Out list, so their state is left as it is
+    const changed = items.filter((it) => !it.hidden && isSoldOut(it) !== soldOutIds.has(it.id));
     commitChange(
-      { items: items.map((it) => ({ ...it, available: !soldOutIds.has(it.id) })) },
+      { items: items.map((it) => (it.hidden ? it : withDishState(it, { soldOut: soldOutIds.has(it.id) }))) },
       async () => {
         const results = await Promise.allSettled(
           changed.map((it) => setSoldOutOnBackend(it.id, soldOutIds.has(it.id)))
@@ -923,7 +980,9 @@ export default function AdminDashboardPage() {
     ? items.filter((it) => it.categoryId === categoryToDelete.id).length
     : 0;
 
-  const soldOutCount = items.filter((it) => it.available === false).length;
+  const soldOutCount = items.filter((it) => !it.hidden && isSoldOut(it)).length;
+  // Hidden dishes are off the customer menu, so they cannot be sold out
+  const soldOutListItems = items.filter((it) => !it.hidden);
 
   // Open orders (tickets), not dish lines: an order of Tibs and Buna counts once, like on the kitchen board
   const activeOrdersCount = new Set(
@@ -1150,7 +1209,8 @@ export default function AdminDashboardPage() {
             onTableCancel={handleKitchenTableCancel}
             onClearAllQueue={handleKitchenClearAllQueue}
             onClearHistory={handleKitchenClearHistory}
-            onUpgradePlan={() => setActiveView('menu')}
+            // This board is the Basic/Plus kitchen: there are no staff accounts below Pro, so the manager runs it too
+            readOnly={!(staffRole === 'chef' || isManager)}
           />
         ) : (
           /* ── Full Dashboard Menu Management View ───────────────────────────── */
@@ -1403,7 +1463,7 @@ export default function AdminDashboardPage() {
       {/* Dedicated Sold Out Selection Modal */}
       <AdminSoldOutModal
         isOpen={isSoldOutModalOpen}
-        items={items}
+        items={soldOutListItems}
         currency={activeCurrency}
         onClose={() => setIsSoldOutModalOpen(false)}
         onSaveSoldOut={handleSaveSoldOut}
@@ -1431,7 +1491,7 @@ export default function AdminDashboardPage() {
         title="Delete Category"
         message={
           itemsInDeletingCat > 0
-            ? `This category contains ${itemsInDeletingCat} dishes. Deleting it will remove the category from your menu. Are you sure?`
+            ? `This category contains ${itemsInDeletingCat} ${itemsInDeletingCat === 1 ? 'dish' : 'dishes'}. Deleting the category also deletes ${itemsInDeletingCat === 1 ? 'that dish' : 'all of them'}, and this cannot be undone. To keep a dish, move it to another category first.`
             : `Are you sure you want to delete the category "${categoryToDelete?.name}"?`
         }
         itemName={categoryToDelete?.name}

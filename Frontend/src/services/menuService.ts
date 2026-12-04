@@ -81,6 +81,8 @@ function mapBackendToRestaurantMenu(data: BackendFullMenuResponse['data']): Rest
       ? (item.tags as string).toLowerCase().split(/[\s,]+/).filter(Boolean) as any
       : [],
     available: item.is_available && !item.is_sold_out,
+    soldOut: item.is_sold_out,
+    hidden: !item.is_available,
     prepMinutes: item.prep_minutes ?? null,
   }));
 
@@ -486,6 +488,12 @@ export async function updateAdminTenantTheme(themeConfig: Record<string, any>): 
 export async function updateTenantSettings(changes: Partial<TenantSettings>): Promise<TenantSettings> {
   const res = await apiClient.patch<{ data: TenantSettings }>('/admin/tenant/settings', changes);
   return res.data;
+}
+
+/** The menu the manager edits: unlike the public menu it keeps hidden dishes and categories. */
+export async function fetchAdminMenu(): Promise<RestaurantMenu> {
+  const res = await apiClient.get<BackendFullMenuResponse>('/admin/menu');
+  return mapBackendToRestaurantMenu(res.data);
 }
 
 export async function fetchAdminTenantProfile(): Promise<RestaurantMeta | null> {

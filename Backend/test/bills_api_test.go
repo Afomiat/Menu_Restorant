@@ -144,7 +144,8 @@ func TestAPI_BillRoutesByRole(t *testing.T) {
 		{"cashier", http.MethodPost, bill + "/collect", map[string]interface{}{"amount": 670, "method": "cash"}, 403},
 		{"cashier", http.MethodPost, bill + "/confirm", nil, 200},
 		{"waiter", http.MethodPost, bill + "/confirm", nil, 403},
-		{"manager", http.MethodPost, bill + "/confirm", nil, 403},
+		// The manager confirms when no cashier is on shift
+		{"manager", http.MethodPost, bill + "/confirm", nil, 200},
 		{"waiter", http.MethodPost, bill + "/request", nil, 404},
 		{"waiter", http.MethodPost, bill + "/move", map[string]string{"table_number": "6"}, 200},
 		{"manager", http.MethodPost, bill + "/move", map[string]string{"table_number": "6"}, 403},

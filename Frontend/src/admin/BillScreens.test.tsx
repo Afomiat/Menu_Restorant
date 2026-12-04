@@ -183,6 +183,36 @@ describe('BillCard for a cashier', () => {
   });
 });
 
+describe('BillCard for a manager', () => {
+  it('confirms a collected bill when no cashier is on shift', async () => {
+    svc.confirmBill.mockResolvedValue(bill('b1', 'confirmed'));
+    const onChanged = vi.fn();
+    render(<BillCard bill={bill('b1', 'collected', { amount_paid: 670, amount_owed: 0 })} role="manager" onChanged={onChanged} />);
+
+    fireEvent.click(screen.getByText('Confirm money received'));
+    await waitFor(() => expect(svc.confirmBill).toHaveBeenCalledWith('b1'));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  });
+
+  it('marks an unpaid bill as a walkout after asking first', async () => {
+    problemSvc.markWalkout.mockResolvedValue({});
+    const onChanged = vi.fn();
+    render(<BillCard bill={bill('b1', 'open', { amount_owed: 670 })} role="manager" onChanged={onChanged} />);
+
+    fireEvent.click(screen.getByText('Left without paying'));
+    const ask = screen.getByRole('group', { name: 'Left without paying' });
+    fireEvent.click(within(ask).getByText('Left without paying'));
+
+    await waitFor(() => expect(problemSvc.markWalkout).toHaveBeenCalledWith('b1'));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ status: 'walkout' })));
+  });
+
+  it('offers no walkout once nothing is owed', () => {
+    render(<BillCard bill={bill('b1', 'open', { amount_owed: 0 })} role="manager" onChanged={vi.fn()} />);
+    expect(screen.queryByText('Left without paying')).toBeNull();
+  });
+});
+
 describe('BillsScreen', () => {
   it('shows bills in a Kitchen-style board ordered by urgency and filters by status and search', async () => {
     svc.fetchBills.mockResolvedValue([
@@ -286,19 +316,22 @@ describe('BillsScreen', () => {
     expect(within(open).queryByText('Cashier')).toBeNull();
   });
 
-  it('shows bills read-only to managers with no waiter or cashier action buttons', async () => {
+  it("gives managers Confirm and Walkout, but none of the waiter's table actions", async () => {
     svc.fetchBills.mockResolvedValue([
       bill('o1', 'open', { amount_owed: 670 }),
       bill('c1', 'collected', { amount_paid: 670, amount_owed: 0 }),
     ]);
     render(<BillsScreen role="manager" refreshSignal={0} />);
 
-    expect(await screen.findByTestId('bill-o1')).toBeTruthy();
+    const open = await screen.findByTestId('bill-o1');
+    const collected = screen.getByTestId('bill-c1');
     expect(screen.queryByText('Collect')).toBeNull();
     expect(screen.queryByText('Move or join table')).toBeNull();
     expect(screen.queryByText('Hand over')).toBeNull();
-    expect(screen.queryByText('Left without paying')).toBeNull();
-    expect(screen.queryByText('Confirm money received')).toBeNull();
+    expect(within(open).getByText('Left without paying')).toBeTruthy();
+    expect(within(open).queryByText('Confirm money received')).toBeNull();
+    expect(within(collected).getByText('Confirm money received')).toBeTruthy();
+    expect(within(collected).queryByText('Left without paying')).toBeNull();
   });
 
   it("shows the cashier's name and Sign out, and hands every loaded list on", async () => {

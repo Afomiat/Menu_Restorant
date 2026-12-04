@@ -23,6 +23,18 @@ func (r *menuRepository) ListCategories(ctx context.Context, tenantID uuid.UUID)
 	if err != nil {
 		return nil, err
 	}
+	return toDomainCategories(rows), nil
+}
+
+func (r *menuRepository) ListAllCategories(ctx context.Context, tenantID uuid.UUID) ([]domain.Category, error) {
+	rows, err := r.q.ListAllCategoriesByTenant(ctx, converter.UUIDToPg(tenantID))
+	if err != nil {
+		return nil, err
+	}
+	return toDomainCategories(rows), nil
+}
+
+func toDomainCategories(rows []sqlc.Category) []domain.Category {
 	categories := make([]domain.Category, len(rows))
 	for i, c := range rows {
 		categories[i] = domain.Category{
@@ -33,7 +45,7 @@ func (r *menuRepository) ListCategories(ctx context.Context, tenantID uuid.UUID)
 			IsActive:  c.IsActive,
 		}
 	}
-	return categories, nil
+	return categories
 }
 
 func (r *menuRepository) GetCategoryByID(ctx context.Context, tenantID, categoryID uuid.UUID) (*domain.Category, error) {
@@ -93,6 +105,18 @@ func (r *menuRepository) DeleteCategory(ctx context.Context, tenantID, categoryI
 
 func (r *menuRepository) ListMenuItems(ctx context.Context, tenantID uuid.UUID) ([]domain.MenuItem, error) {
 	rows, err := r.q.ListMenuItemsByTenant(ctx, converter.UUIDToPg(tenantID))
+	if err != nil {
+		return nil, err
+	}
+	items := make([]domain.MenuItem, len(rows))
+	for i, m := range rows {
+		items[i] = toDomainMenuItem(m)
+	}
+	return items, nil
+}
+
+func (r *menuRepository) ListAllMenuItems(ctx context.Context, tenantID uuid.UUID) ([]domain.MenuItem, error) {
+	rows, err := r.q.ListAllMenuItemsByTenant(ctx, converter.UUIDToPg(tenantID))
 	if err != nil {
 		return nil, err
 	}

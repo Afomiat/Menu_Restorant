@@ -6,6 +6,7 @@ import { t as text } from '../i18n/en';
 import Select from './Select';
 import { parsePrepMinutes } from '../utils/kitchenTimer';
 import { DISH_PLACEHOLDER } from '../utils/images';
+import { isSoldOut, withDishState } from '../utils/dish';
 
 interface AdminItemModalProps {
   isOpen: boolean;
@@ -168,7 +169,7 @@ export default function AdminItemModal({
       prepMinutes: parsePrepMinutes(formData.prepMinutes),
     };
 
-    onSave(finalizedItem);
+    onSave(withDishState(finalizedItem, { soldOut: isSoldOut(formData), hidden: formData.hidden === true }));
     onClose();
   };
 
@@ -530,11 +531,34 @@ export default function AdminItemModal({
               >
                 <input
                   type="checkbox"
-                  checked={formData.available !== false}
-                  onChange={(e) => setFormData({ ...formData, available: e.target.checked })}
+                  checked={!isSoldOut(formData)}
+                  onChange={(e) => setFormData(withDishState(formData as MenuItem, { soldOut: !e.target.checked }))}
                   style={{ width: '18px', height: '18px', accentColor: 'var(--admin-secondary)' }}
                 />
-                In Stock / Currently Available to Order
+                In stock (untick to show it as Sold Out)
+              </label>
+            </div>
+
+            {/* Hidden dishes leave the customer menu but stay here, so they can be shown again */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  cursor: 'pointer',
+                  fontSize: '14px',
+                  fontWeight: 600,
+                  color: 'var(--admin-text-main)',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={formData.hidden === true}
+                  onChange={(e) => setFormData(withDishState(formData as MenuItem, { hidden: e.target.checked }))}
+                  style={{ width: '18px', height: '18px', accentColor: 'var(--admin-secondary)' }}
+                />
+                Hide from the customer menu
               </label>
             </div>
           </div>

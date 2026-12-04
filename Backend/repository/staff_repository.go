@@ -96,6 +96,9 @@ func (r *staffRepository) Update(ctx context.Context, tenantID, id uuid.UUID, ch
 	if changes.Phone != nil {
 		params.Phone = pgtype.Text{String: *changes.Phone, Valid: true}
 	}
+	if changes.PasswordHash != nil {
+		params.PasswordHash = pgtype.Text{String: *changes.PasswordHash, Valid: true}
+	}
 
 	u, err := r.q.UpdateStaff(ctx, params)
 	if err != nil {

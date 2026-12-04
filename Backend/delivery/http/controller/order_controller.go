@@ -367,6 +367,9 @@ func (ctrl *OrderController) CancelTableOrders(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "table number is required"})
 		return
 	}
+	if !ctrl.mayCancel(c, tenantID) {
+		return
+	}
 	if err := ctrl.orderUsecase.BulkCancelTableOrders(c.Request.Context(), tenantID, tableNumber); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to cancel table orders"})
 		return
@@ -374,11 +377,29 @@ func (ctrl *OrderController) CancelTableOrders(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "table orders cancelled"})
 }
 
+// mayCancel answers 403 unless the signed-in person may cancel kitchen orders
+func (ctrl *OrderController) mayCancel(c *gin.Context, tenantID uuid.UUID) bool {
+	claims, ok := middleware.GetAuthClaims(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "authentication required"})
+		return false
+	}
+	actor := domain.Actor{ID: claims.UserID, Role: domain.NormalizeRole(claims.Role)}
+	if !ctrl.orderUsecase.MayCancelKitchenOrders(c.Request.Context(), actor, tenantID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": domain.ErrStatusNotAllowed.Error()})
+		return false
+	}
+	return true
+}
+
 // CancelAllActiveOrders handles DELETE /api/v1/admin/orders
 func (ctrl *OrderController) CancelAllActiveOrders(c *gin.Context) {
 	tenantID, ok := middleware.GetTenantIDFromContext(c)
 	if !ok {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "restaurant tenant identification missing"})
+		return
+	}
+	if !ctrl.mayCancel(c, tenantID) {
 		return
 	}
 	if err := ctrl.orderUsecase.BulkCancelAllActive(c.Request.Context(), tenantID); err != nil {

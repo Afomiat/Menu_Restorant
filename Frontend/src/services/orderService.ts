@@ -417,7 +417,8 @@ export function isTableActionTarget(order: CartItem, tableNumber: string, newSta
   return (STATUS_STEP[newStatus] ?? 0) > (STATUS_STEP[current] ?? 0);
 }
 
-export async function updateTableOrdersStatus(slug: string, tableNumber: string, newStatus: OrderStatus): Promise<void> {
+/** Moves every matching order at a table; returns the ids of the orders the server refused (rolled back). */
+export async function updateTableOrdersStatus(slug: string, tableNumber: string, newStatus: OrderStatus): Promise<string[]> {
   const orders = getRestaurantOrders(slug);
   const prevStatuses = new Map<string, OrderStatus>();
 
@@ -445,11 +446,13 @@ export async function updateTableOrdersStatus(slug: string, tableNumber: string,
       o.orderId.length > 20
   );
 
+  const refused: string[] = [];
   await Promise.all(
     liveTargetOrders.map(async (order) => {
       try {
         await updateAdminOrderStatus(order.orderId!, newStatus);
-      } catch (err) {
+      } catch {
+        refused.push(order.orderId!);
         // Rollback this specific order on failure
         const prev = prevStatuses.get(order.orderId!) || 'not_started';
         const currentOrders = getRestaurantOrders(slug);
@@ -460,6 +463,7 @@ export async function updateTableOrdersStatus(slug: string, tableNumber: string,
       }
     })
   );
+  return refused;
 }
 
 /** Admin: Bulk cancel all orders for a specific table in PostgreSQL */

@@ -48,7 +48,9 @@ export default function BillCard({ bill, role, currency = 'ETB', onChanged, show
   const [error, setError] = useState<string | null>(null);
 
   const serves = role === 'waiter';
-  const confirms = role === 'cashier';
+  // The manager confirms when no cashier is on shift, and can flag a walkout the waiter missed
+  const confirms = role === 'cashier' || role === 'manager';
+  const marksWalkout = serves || role === 'manager';
   const takesOrders = bill.status === 'open' || bill.status === 'bill_requested';
   const money = (v: number) => formatPrice(v, currency);
   const moveOptions = tableSuggestions.filter((name) => name !== bill.table_number);
@@ -79,7 +81,7 @@ export default function BillCard({ bill, role, currency = 'ETB', onChanged, show
   };
 
   // The less common actions: always shown on a full bill card, behind "More" inside a table card
-  const hasMore = serves && (takesOrders || bill.status === 'collected');
+  const hasMore = (serves && (takesOrders || bill.status === 'collected')) || (marksWalkout && takesOrders && bill.amount_owed > 0);
   const moreOpen = !inset || showMore || panel === 'move' || panel === 'handover' || panel === 'walkout';
 
   const statusIcons = {
@@ -235,7 +237,7 @@ export default function BillCard({ bill, role, currency = 'ETB', onChanged, show
             {t.bills.handover}
           </button>
         )}
-        {serves && takesOrders && bill.amount_owed > 0 && (
+        {marksWalkout && takesOrders && bill.amount_owed > 0 && (
           <button type="button" className="kb-btn kb-btn-secondary kb-btn-danger" disabled={busy} onClick={() => openPanel('walkout')}>
             {t.walkouts.mark}
           </button>
@@ -245,6 +247,7 @@ export default function BillCard({ bill, role, currency = 'ETB', onChanged, show
 
     const hasAnyAction =
       (serves && (takesOrders || bill.status === 'collected')) ||
+      (marksWalkout && takesOrders && bill.amount_owed > 0) ||
       (confirms && bill.status === 'collected');
 
     return (
@@ -396,7 +399,7 @@ export default function BillCard({ bill, role, currency = 'ETB', onChanged, show
             {t.bills.handover}
           </button>
         )}
-        {moreOpen && serves && takesOrders && bill.amount_owed > 0 && (
+        {moreOpen && marksWalkout && takesOrders && bill.amount_owed > 0 && (
           <button type="button" className="admin-sec-pill-btn" style={{ color: '#b91c1c' }} disabled={busy} onClick={() => openPanel('walkout')}>
             {t.walkouts.mark}
           </button>

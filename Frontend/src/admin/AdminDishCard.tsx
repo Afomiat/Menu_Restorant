@@ -4,6 +4,7 @@ import type { MenuItem } from '../types';
 import { formatCurrency } from '../utils/currency';
 import { t as text } from '../i18n/en';
 import { DISH_PLACEHOLDER } from '../utils/images';
+import { isSoldOut } from '../utils/dish';
 
 interface AdminDishCardProps {
   item: MenuItem;
@@ -31,7 +32,8 @@ export default function AdminDishCard({
   const [priceInput, setPriceInput] = useState(item.price.toString());
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const isAvailable = item.available !== false;
+  // In stock means not sold out; a hidden dish is shown here with its own badge
+  const isAvailable = !isSoldOut(item);
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -68,7 +70,7 @@ export default function AdminDishCard({
   };
 
   return (
-    <div className={`admin-dish-card ${!isAvailable ? 'out-of-stock' : ''}`}>
+    <div className={`admin-dish-card ${!isAvailable || item.hidden ? 'out-of-stock' : ''}`}>
       {/* Top Header: Image & Dropdown */}
       <div className="admin-dish-card-header">
         <div className="admin-dish-img-wrap">
@@ -81,10 +83,16 @@ export default function AdminDishCard({
               (e.target as HTMLImageElement).src = DISH_PLACEHOLDER;
             }}
           />
-          {!isAvailable && (
-            <div className="admin-dish-sold-badge-overlay">
-              <span>SOLD OUT</span>
+          {item.hidden ? (
+            <div className="admin-dish-sold-badge-overlay admin-dish-hidden-badge">
+              <span>HIDDEN</span>
             </div>
+          ) : (
+            !isAvailable && (
+              <div className="admin-dish-sold-badge-overlay">
+                <span>SOLD OUT</span>
+              </div>
+            )
           )}
         </div>
 

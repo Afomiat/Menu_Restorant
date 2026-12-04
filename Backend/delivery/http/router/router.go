@@ -190,9 +190,10 @@ func SetupRouter(deps RouterDependencies) *gin.Engine {
 			kdsRoutes.Use(middleware.RequirePlan(deps.TenantUsecase, domain.PlanPlus))
 			{
 				kdsRoutes.GET("/orders", middleware.RequireRole(domain.RoleChef, domain.RoleManager), orderCtrl.ListActiveOrders)
-				kdsRoutes.PATCH("/orders/:id/status", middleware.RequireRole(domain.RoleChef, domain.RoleWaiter), orderCtrl.UpdateOrderStatus)
-				kdsRoutes.DELETE("/orders/table/:number", middleware.RequireRole(domain.RoleChef), orderCtrl.CancelTableOrders)
-				kdsRoutes.DELETE("/orders", middleware.RequireRole(domain.RoleChef), orderCtrl.CancelAllActiveOrders)
+				// Managers pass here; below Pro they run the kitchen, on Pro the usecase refuses them (ManagerRunsKitchen)
+				kdsRoutes.PATCH("/orders/:id/status", middleware.RequireRole(domain.RoleChef, domain.RoleWaiter, domain.RoleManager), orderCtrl.UpdateOrderStatus)
+				kdsRoutes.DELETE("/orders/table/:number", middleware.RequireRole(domain.RoleChef, domain.RoleManager), orderCtrl.CancelTableOrders)
+				kdsRoutes.DELETE("/orders", middleware.RequireRole(domain.RoleChef, domain.RoleManager), orderCtrl.CancelAllActiveOrders)
 			}
 
 			// Waiters' tables (Pro plan)
@@ -204,11 +205,13 @@ func SetupRouter(deps RouterDependencies) *gin.Engine {
 
 				// Bills: waiters collect/move/handover, cashiers confirm, managers view read-only
 				waiterOnly := middleware.RequireRole(domain.RoleWaiter)
-				cashierOnly := middleware.RequireRole(domain.RoleCashier)
+				// The manager stands in when no cashier is on shift, and can flag a walkout the waiter missed
+				cashierOrManager := middleware.RequireRole(domain.RoleCashier, domain.RoleManager)
+				waiterOrManagerWalkout := middleware.RequireRole(domain.RoleWaiter, domain.RoleManager)
 				waiterOrManager := middleware.RequireRole(domain.RoleWaiter, domain.RoleManager)
 				proRoutes.GET("/bills", middleware.RequireRole(domain.RoleWaiter, domain.RoleCashier, domain.RoleManager), billCtrl.ListBills)
 				proRoutes.POST("/bills/:id/collect", waiterOnly, billCtrl.Collect)
-				proRoutes.POST("/bills/:id/confirm", cashierOnly, billCtrl.Confirm)
+				proRoutes.POST("/bills/:id/confirm", cashierOrManager, billCtrl.Confirm)
 				proRoutes.POST("/bills/:id/move", waiterOnly, billCtrl.Move)
 				proRoutes.POST("/bills/:id/handover", waiterOnly, billCtrl.Handover)
 				proRoutes.GET("/colleagues", waiterOnly, staffCtrl.ListColleagues)
@@ -216,7 +219,7 @@ func SetupRouter(deps RouterDependencies) *gin.Engine {
 				// Problems with dishes and walkouts: waiters mark walkouts, managers decide
 				proRoutes.POST("/orders/:id/problems", waiterOrManager, problemCtrl.ReportProblem)
 				proRoutes.POST("/problems/:id/decision", manager, problemCtrl.DecideProblem)
-				proRoutes.POST("/bills/:id/walkout", waiterOnly, problemCtrl.MarkWalkout)
+				proRoutes.POST("/bills/:id/walkout", waiterOrManagerWalkout, problemCtrl.MarkWalkout)
 				proRoutes.POST("/bills/:id/walkout-decision", manager, problemCtrl.DecideWalkout)
 				proRoutes.GET("/decisions", manager, problemCtrl.Pending)
 
@@ -261,6 +264,7 @@ func SetupRouter(deps RouterDependencies) *gin.Engine {
 			adminRoutes.PATCH("/items/:id/sold-out", middleware.RequireRole(domain.RoleChef, domain.RoleManager, domain.RoleWaiter), menuCtrl.ToggleSoldOut)
 
 			// Menu Categories Management (CRUD)
+			adminRoutes.GET("/menu", manager, menuCtrl.GetAdminMenu)
 			adminRoutes.GET("/categories", manager, menuCtrl.ListCategories)
 			adminRoutes.POST("/categories", manager, menuCtrl.CreateCategory)
 			adminRoutes.PUT("/categories/:id", manager, menuCtrl.UpdateCategory)

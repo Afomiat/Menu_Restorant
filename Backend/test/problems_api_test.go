@@ -131,7 +131,8 @@ func TestAPI_ProblemAndReportRoutesByRole(t *testing.T) {
 		{"waiter", http.MethodPost, problem + "/decision", map[string]string{"decision": "remake", "fault": "kitchen"}, 403},
 		{"waiter", http.MethodPost, bill + "/walkout", nil, 200},
 		{"cashier", http.MethodPost, bill + "/walkout", nil, 403},
-		{"manager", http.MethodPost, bill + "/walkout", nil, 403},
+		// The manager can flag a walkout the waiter missed
+		{"manager", http.MethodPost, bill + "/walkout", nil, 200},
 		{"manager", http.MethodPost, bill + "/walkout-decision", map[string]string{"decision": "waiter_pays"}, 200},
 		{"waiter", http.MethodPost, bill + "/walkout-decision", map[string]string{"decision": "waiter_pays"}, 403},
 		{"manager", http.MethodGet, "/api/v1/admin/decisions", nil, 200},
