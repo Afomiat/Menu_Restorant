@@ -1,5 +1,5 @@
 /** Every page of the staff dashboard; the open one is kept in the address as ?view=<name>. */
-export const ADMIN_VIEWS = ['menu', 'kitchen', 'bills', 'alerts', 'reports', 'finance', 'staff', 'tables', 'settings'] as const;
+export const ADMIN_VIEWS = ['menu', 'kitchen', 'bills', 'history', 'alerts', 'reports', 'finance', 'staff', 'tables', 'settings'] as const;
 export type AdminView = (typeof ADMIN_VIEWS)[number];
 
 /** True for a page name the dashboard knows, e.g. from the address (?view=bills). */

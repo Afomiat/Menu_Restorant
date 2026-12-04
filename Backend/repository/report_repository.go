@@ -126,5 +126,43 @@ func (r *reportRepository) CashierShift(ctx context.Context, tenantID, cashierID
 	if err != nil {
 		return nil, err
 	}
-	return &domain.ShiftReport{Role: domain.RoleCashier, Bills: int(row.Bills), Confirmed: converter.NumericToFloat(row.Confirmed)}, nil
+	report := &domain.ShiftReport{Role: domain.RoleCashier, Bills: int(row.Bills), Confirmed: converter.NumericToFloat(row.Confirmed)}
+
+	methods, err := r.q.ReportCashierShiftByMethod(ctx, sqlc.ReportCashierShiftByMethodParams{
+		TenantID: converter.UUIDToPg(tenantID), ConfirmedBy: converter.UUIDToPg(cashierID),
+		ConfirmedAt: converter.TimeToPg(from), ConfirmedAt_2: converter.TimeToPg(to),
+	})
+	if err != nil {
+		return nil, err
+	}
+	report.ByMethod = make([]domain.MethodTotal, len(methods))
+	for i, m := range methods {
+		report.ByMethod[i] = domain.MethodTotal{Method: domain.PaymentMethod(m.Method), Payments: int(m.Payments), Amount: converter.NumericToFloat(m.Amount)}
+		if report.ByMethod[i].Method == domain.PayCash {
+			report.ExpectedCash = report.ByMethod[i].Amount
+		}
+	}
+
+	waiters, err := r.q.ReportCashierShiftByWaiter(ctx, sqlc.ReportCashierShiftByWaiterParams{
+		TenantID: converter.UUIDToPg(tenantID), CashierID: converter.UUIDToPg(cashierID),
+		FromTime: converter.TimeToPg(from), ToTime: converter.TimeToPg(to),
+	})
+	if err != nil {
+		return nil, err
+	}
+	report.ByWaiter = make([]domain.ShiftWaiterTotal, len(waiters))
+	for i, w := range waiters {
+		report.ByWaiter[i] = domain.ShiftWaiterTotal{
+			WaiterID: converter.PgToUUIDPtr(w.WaiterID), WaiterName: w.WaiterName, Bills: int(w.Bills),
+			Confirmed: converter.NumericToFloat(w.Confirmed), Waiting: converter.NumericToFloat(w.Waiting),
+		}
+		report.WaitingAmount += report.ByWaiter[i].Waiting
+	}
+
+	waiting, err := r.q.CountBillsWaitingToConfirm(ctx, converter.UUIDToPg(tenantID))
+	if err != nil {
+		return nil, err
+	}
+	report.WaitingBills = int(waiting)
+	return report, nil
 }

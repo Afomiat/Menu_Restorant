@@ -15,6 +15,7 @@ import {
   fetchColleagues,
   fetchMyShift,
   handoverBill,
+  markBillNotReceived,
   moveBill,
   startShift,
 } from './billService';
@@ -53,5 +54,24 @@ describe('billService', () => {
     await startShift();
     await endShift();
     expect(post.mock.calls.map((c) => c[0])).toEqual(['/admin/shifts/start', '/admin/shifts/end']);
+  });
+});
+
+describe('billService cashier tools', () => {
+  it('asks for the bills closed in a range of days', async () => {
+    await fetchBills({ from: '2026-11-24', to: '2026-12-01' });
+    expect(get).toHaveBeenCalledWith('/admin/bills?from=2026-11-24&to=2026-12-01');
+  });
+
+  it('reports money as not received with the note', async () => {
+    await markBillNotReceived('b1', 'only 600 arrived');
+    expect(post).toHaveBeenCalledWith('/admin/bills/b1/not-received', { note: 'only 600 arrived' });
+  });
+
+  it('ends a cashier shift with the cash counted, and a waiter shift without a body', async () => {
+    await endShift({ countedCash: 1250.5, note: 'all there' });
+    expect(post).toHaveBeenLastCalledWith('/admin/shifts/end', { counted_cash: 1250.5, note: 'all there' });
+    await endShift();
+    expect(post).toHaveBeenLastCalledWith('/admin/shifts/end', undefined);
   });
 });

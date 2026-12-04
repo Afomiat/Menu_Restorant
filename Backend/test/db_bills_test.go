@@ -261,7 +261,7 @@ func TestDB_HandoverAndShifts(t *testing.T) {
 	ctx := context.Background()
 	billID := w.order("5", 450, "s1")
 
-	if _, err := w.uc.EndShift(ctx, w.abebe, w.tenant.ID); !errors.Is(err, domain.ErrNoShift) {
+	if _, err := w.uc.EndShift(ctx, w.abebe, w.tenant.ID, domain.ShiftClose{}); !errors.Is(err, domain.ErrNoShift) {
 		// Abebe holds an unpaid bill, so this must be refused before checking the shift
 		var open *domain.OpenBillsError
 		if !errors.As(err, &open) {
@@ -276,7 +276,7 @@ func TestDB_HandoverAndShifts(t *testing.T) {
 	}
 
 	var open *domain.OpenBillsError
-	if _, err := w.uc.EndShift(ctx, w.abebe, w.tenant.ID); !errors.As(err, &open) || open.Count != 1 {
+	if _, err := w.uc.EndShift(ctx, w.abebe, w.tenant.ID, domain.ShiftClose{}); !errors.As(err, &open) || open.Count != 1 {
 		t.Fatalf("expected the shift refused with 1 unpaid bill, got %v", err)
 	}
 	if event, to := w.lastEvent(); event != "shift:open_bills" || to.Roles[0] != domain.RoleManager {
@@ -294,7 +294,7 @@ func TestDB_HandoverAndShifts(t *testing.T) {
 		t.Fatalf("expected Bereket told, got %s %+v", event, to)
 	}
 
-	shift, err := w.uc.EndShift(ctx, w.abebe, w.tenant.ID)
+	shift, err := w.uc.EndShift(ctx, w.abebe, w.tenant.ID, domain.ShiftClose{})
 	if err != nil || shift.EndedAt == nil {
 		t.Fatalf("with no unpaid bills the shift ends, got %+v %v", shift, err)
 	}

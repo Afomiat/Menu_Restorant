@@ -107,7 +107,7 @@ export default function FinancePaymentPie({ methods, walkoutLoss, removedLoss, c
   );
 }
 
-interface Slice {
+export interface Slice {
   id: string;
   label: string;
   amount: number;
@@ -121,7 +121,7 @@ const CIRC = 2 * Math.PI * R;
 const GAP = 3; // a thin white gap between slices
 
 /** The ring: one arc per slice; the middle shows the total, or the slice being pointed at. */
-function Donut({
+export function Donut({
   slices,
   total,
   focus,

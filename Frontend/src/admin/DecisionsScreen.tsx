@@ -167,7 +167,22 @@ export default function DecisionsScreen({
     );
   }, [unpaid, filter, q]);
 
-  const nothing = data && data.problems.length === 0 && data.walkouts.length === 0 && late.length === 0 && unpaid.length === 0;
+  // Collected bills a cashier reported as not received: shown with the unpaid bills
+  const notReceived = useMemo(() => {
+    const list = data?.not_received ?? [];
+    if (filter !== 'all' && filter !== 'unpaid') return [];
+    if (!q) return list;
+    return list.filter(
+      (b) =>
+        t.kitchen.table(b.table_number).toLowerCase().includes(q) ||
+        (b.waiter_name || '').toLowerCase().includes(q) ||
+        (b.not_received_note || '').toLowerCase().includes(q)
+    );
+  }, [data, filter, q]);
+  const notReceivedCount = data?.not_received?.length ?? 0;
+
+  const nothing =
+    data && data.problems.length === 0 && data.walkouts.length === 0 && late.length === 0 && unpaid.length === 0 && notReceivedCount === 0;
   const showLeftColumns = filter === 'all' || filter === 'problems' || filter === 'walkouts';
   const showRightRail = filter === 'all' || filter === 'late' || filter === 'unpaid';
 
@@ -196,7 +211,7 @@ export default function DecisionsScreen({
             <div className="kb-tabs" role="region" aria-label={t.decisionsScreen.summary}>
               <button type="button" className={`kb-tab ${filter === 'all' ? 'is-active' : ''}`} onClick={() => setFilter('all')}>
                 <span>All</span>
-                <span className="kb-tab-count">{data.problems.length + data.walkouts.length + late.length + unpaid.length}</span>
+                <span className="kb-tab-count">{data.problems.length + data.walkouts.length + late.length + unpaid.length + notReceivedCount}</span>
               </button>
               <button type="button" className={`kb-tab ${filter === 'problems' ? 'is-active' : ''}`} onClick={() => setFilter('problems')}>
                 <span>{t.decisionsScreen.problems}</span>
@@ -331,6 +346,35 @@ export default function DecisionsScreen({
                           })}
                         </ul>
                       )}
+                    </section>
+                  )}
+
+                  {notReceived.length > 0 && (
+                    <section aria-label={t.decisionsScreen.notReceived} className="alr-rail-panel">
+                      <div className="alr-rail-head">
+                        <div className="alr-col-title">
+                          <Wallet size={15} className="alr-col-icon" aria-hidden="true" />
+                          <h2 className="alr-col-heading">{t.decisionsScreen.notReceived}</h2>
+                          <span className="alr-col-count">{notReceived.length}</span>
+                        </div>
+                        <span className="alr-rail-status is-bad">Check</span>
+                      </div>
+                      <ul className="alr-rail-list">
+                        {notReceived.map((b) => (
+                          <li key={b.id} data-testid={`not-received-${b.id}`} className="alr-rail-row alr-rail-row-link">
+                            <button type="button" className="alr-rail-btn" onClick={() => onOpenUnpaidBill?.(b.id, b.table_number)}>
+                              <span className="kb-avatar alr-mini-avatar" aria-hidden="true">
+                                {tableShortCode(b.table_number)}
+                              </span>
+                              <span className="alr-rail-text">
+                                <strong>{t.decisionsScreen.notReceivedLine(b.not_received_by_name || '', b.not_received_note || '')}</strong>
+                                <span className="rpt-muted">{b.waiter_name || t.reports.noWaiter}</span>
+                              </span>
+                              <strong className="alr-rail-end alr-amount">{formatPrice(b.amount_paid, currency)}</strong>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
                     </section>
                   )}
 

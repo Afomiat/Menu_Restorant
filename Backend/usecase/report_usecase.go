@@ -99,5 +99,11 @@ func (u *reportUsecase) MyShift(ctx context.Context, actor domain.Actor, tenantI
 	}
 	report.StartedAt = shift.StartedAt
 	report.EndedAt = shift.EndedAt
+	// An ended cashier shift carries its cash count, for the printed summary
+	report.CountedCash = shift.CountedCash
+	report.CloseNote = shift.CloseNote
+	if shift.ExpectedCash != nil {
+		report.ExpectedCash = *shift.ExpectedCash
+	}
 	return report, nil
 }

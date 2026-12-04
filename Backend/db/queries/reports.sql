@@ -63,6 +63,31 @@ SELECT COUNT(DISTINCT b.id)::int AS bills,
 FROM bills b
 WHERE b.tenant_id = $1 AND b.confirmed_by = $2 AND b.confirmed_at >= $3 AND b.confirmed_at < $4;
 
+-- name: ReportCashierShiftByMethod :many
+-- One cashier's confirmed money between the times, per payment method
+SELECT p.method, COUNT(*)::int AS payments, COALESCE(SUM(p.amount), 0)::numeric AS amount
+FROM bills b
+JOIN bill_payments p ON p.bill_id = b.id
+WHERE b.tenant_id = $1 AND b.confirmed_by = $2 AND b.confirmed_at >= $3 AND b.confirmed_at < $4
+GROUP BY p.method
+ORDER BY p.method;
+
+-- name: ReportCashierShiftByWaiter :many
+-- Per waiter: money this cashier confirmed between the times, and money still waiting to be confirmed
+SELECT p.collected_by AS waiter_id,
+       COALESCE(u.full_name, '')::text AS waiter_name,
+       COUNT(DISTINCT b.id) FILTER (WHERE b.status = 'confirmed')::int AS bills,
+       COALESCE(SUM(p.amount) FILTER (WHERE b.status = 'confirmed'), 0)::numeric AS confirmed,
+       COALESCE(SUM(p.amount) FILTER (WHERE b.status = 'collected'), 0)::numeric AS waiting
+FROM bill_payments p
+JOIN bills b ON b.id = p.bill_id
+LEFT JOIN users u ON u.id = p.collected_by
+WHERE p.tenant_id = sqlc.arg('tenant_id')
+  AND ((b.status = 'confirmed' AND b.confirmed_by = sqlc.arg('cashier_id') AND b.confirmed_at >= sqlc.arg('from_time') AND b.confirmed_at < sqlc.arg('to_time'))
+       OR b.status = 'collected')
+GROUP BY p.collected_by, u.full_name
+ORDER BY waiter_name;
+
 -- name: LastShift :one
-SELECT id, tenant_id, user_id, started_at, ended_at FROM staff_shifts
+SELECT id, tenant_id, user_id, started_at, ended_at, expected_cash, counted_cash, close_note FROM staff_shifts
 WHERE user_id = $1 ORDER BY started_at DESC LIMIT 1;

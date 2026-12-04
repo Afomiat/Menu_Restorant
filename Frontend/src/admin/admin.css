@@ -8952,3 +8952,430 @@ button[aria-busy='true'] {
       0 0 4px color-mix(in srgb, var(--admin-secondary) 25%, transparent);
   }
 }
+/* Bill card extras for the cashier */
+.bill-waiting {
+  font-size: 12px;
+  font-weight: 700;
+  color: #637381;
+}
+
+.bill-waiting.is-late {
+  color: #b45309;
+}
+
+.bill-flag {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #FEF2F2;
+  color: #991b1b;
+  font-size: 13px;
+}
+
+.bill-dishes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.bill-dishes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bill-dishes li.is-removed {
+  color: #919EAB;
+  text-decoration: line-through;
+}
+
+.bill-link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--admin-secondary, #1d4ed8);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.bill-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #637381;
+}
+
+/* Cashier: the earlier-day picker */
+.bills-day-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Cashier Dashboard: cards, then the bills chart beside the latest bills, then waiters and the shift */
+.cd-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cd-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+@media (max-width: 1100px) {
+  .cd-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cd-donut {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.cd-donut .fin-donut-rows {
+  width: 100%;
+}
+
+.cd-panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cd-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: none;
+  background: none;
+  color: var(--admin-primary, #16a34a);
+  font-weight: 700;
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+
+.cd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cd-table-chip {
+  display: inline-block;
+  padding: 3px 10px;
+  border: 1px solid #E9ECEE;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1C252E;
+  white-space: nowrap;
+}
+
+/* Cashier History: earlier days' bills as a table */
+.bh-table th,
+.bh-table td {
+  padding: 12px 8px;
+}
+
+.bh-panel {
+  padding: 14px;
+}
+
+.bh-table {
+  font-size: 13px;
+}
+
+.bh-date {
+  font-weight: 600;
+  color: #1C252E;
+}
+
+/* Names and payment details may wrap so the whole day fits without scrolling sideways */
+.bh-table td {
+  vertical-align: top;
+  white-space: normal;
+}
+
+.bh-table td.fin-strong,
+.bh-table td.fin-good,
+.bh-table td.fin-bad,
+.bh-table td.fin-dim,
+.bh-table .bill-status,
+.bh-table .cd-table-chip {
+  white-space: nowrap;
+}
+
+
+.bh-stack {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.bh-stack li {
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+}
+
+.bh-ref {
+  gap: 6px;
+  font-size: 13px;
+  color: #454F5B;
+  white-space: nowrap;
+}
+
+.bh-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: #637381;
+  cursor: pointer;
+}
+
+.bh-copy:hover {
+  background: #F4F6F8;
+  color: #1C252E;
+}
+
+.bh-flag {
+  margin: 6px 0 0;
+  max-width: 240px;
+  font-size: 12px;
+  color: #991b1b;
+}
+
+.bh-dishes-row td {
+  background: #F9FAFB;
+}
+
+.bh-dishes-row .bill-dishes {
+  max-width: 420px;
+}
+
+/* Cashier History: search and the Filter panel */
+.bh-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bh-toolbar .rpt-subtitle {
+  margin: 0;
+}
+
+.bh-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bh-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(320px, 60vw);
+  padding: 0 16px;
+  height: 42px;
+  border: 1px solid #E9ECEE;
+  border-radius: 999px;
+  background: #fff;
+  color: #1C252E;
+}
+
+.bh-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+}
+
+.hf-wrap {
+  position: relative;
+}
+
+.hf-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 16px;
+  border: 1px solid #E9ECEE;
+  border-radius: 12px;
+  background: #fff;
+  color: #454F5B;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.hf-button[aria-expanded='true'] {
+  border-color: var(--admin-primary);
+  color: var(--admin-primary);
+}
+
+.hf-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--admin-primary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hf-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+  width: min(360px, calc(100vw - 32px));
+  padding: 18px;
+  background: #fff;
+  border: 1px solid #E9ECEE;
+  border-radius: 18px;
+  box-shadow: 0 18px 40px rgba(28, 37, 46, 0.14);
+}
+
+.hf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.hf-close {
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 999px;
+  background: #F4F6F8;
+  color: #1C252E;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.hf-body {
+  border: 1px solid #F1F3F5;
+  border-radius: 14px;
+}
+
+.hf-section {
+  padding: 14px;
+}
+
+.hf-section + .hf-section {
+  border-top: 1px solid #F1F3F5;
+}
+
+.hf-section h3 {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #637381;
+}
+
+.hf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hf-chip {
+  padding: 6px 12px;
+  border: 1px solid #E9ECEE;
+  border-radius: 999px;
+  background: #fff;
+  color: #1C252E;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.hf-chip.is-on {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--admin-primary) 14%, #fff);
+  color: var(--admin-primary);
+  font-weight: 700;
+}
+
+.hf-dates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.hf-dates .hf-apply {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.hf-date {
+  display: grid;
+  gap: 2px;
+  padding: 6px 12px;
+  border: 1px solid #E9ECEE;
+  border-radius: 12px;
+  font-size: 12px;
+  color: #637381;
+}
+
+.hf-date.is-on {
+  border-color: var(--admin-primary);
+}
+
+.hf-date input {
+  border: none;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: #1C252E;
+  width: 100%;
+  min-width: 0;
+}
+
+.hf-apply {
+  font-weight: 700;
+}
+
+.hf-problem {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #b91c1c;
+}

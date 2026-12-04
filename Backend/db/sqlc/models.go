@@ -489,6 +489,9 @@ type Bill struct {
 	WalkoutDecidedBy   pgtype.UUID         `json:"walkout_decided_by"`
 	WalkoutDecidedAt   pgtype.Timestamptz  `json:"walkout_decided_at"`
 	WalkoutNote        string              `json:"walkout_note"`
+	NotReceivedAt      pgtype.Timestamptz  `json:"not_received_at"`
+	NotReceivedBy      pgtype.UUID         `json:"not_received_by"`
+	NotReceivedNote    string              `json:"not_received_note"`
 }
 
 type BillPayment struct {
@@ -625,11 +628,14 @@ type RestaurantTable struct {
 }
 
 type StaffShift struct {
-	ID        pgtype.UUID        `json:"id"`
-	TenantID  pgtype.UUID        `json:"tenant_id"`
-	UserID    pgtype.UUID        `json:"user_id"`
-	StartedAt pgtype.Timestamptz `json:"started_at"`
-	EndedAt   pgtype.Timestamptz `json:"ended_at"`
+	ID           pgtype.UUID        `json:"id"`
+	TenantID     pgtype.UUID        `json:"tenant_id"`
+	UserID       pgtype.UUID        `json:"user_id"`
+	StartedAt    pgtype.Timestamptz `json:"started_at"`
+	EndedAt      pgtype.Timestamptz `json:"ended_at"`
+	ExpectedCash pgtype.Numeric     `json:"expected_cash"`
+	CountedCash  pgtype.Numeric     `json:"counted_cash"`
+	CloseNote    string             `json:"close_note"`
 }
 
 type Tenant struct {

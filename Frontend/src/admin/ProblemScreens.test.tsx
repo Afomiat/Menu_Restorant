@@ -103,6 +103,37 @@ describe('DishProblemButton', () => {
   });
 });
 
+describe('DecisionsScreen money not received', () => {
+  const flagged = {
+    id: 'nr1', tenant_id: 't', table_id: null, table_number: '6', waiter_id: 'w2', waiter_name: 'Bereket',
+    status: 'collected', total_amount: 200, amount_paid: 200, amount_owed: 0, requested_at: null,
+    collected_at: new Date().toISOString(), confirmed_at: null, created_at: '', closed_at: null, payments: [],
+    not_received_at: new Date().toISOString(), not_received_note: 'only 150 arrived', not_received_by_name: 'Liya',
+  } as Bill;
+
+  it('lists bills a cashier did not receive, counts them, and opens the bill', async () => {
+    svc.fetchDecisions.mockResolvedValue({ problems: [], walkouts: [], not_received: [flagged] });
+    const onOpenUnpaidBill = vi.fn();
+    render(<DecisionsScreen refreshSignal={0} onOpenUnpaidBill={onOpenUnpaidBill} />);
+
+    const panel = await screen.findByRole('region', { name: 'Money not received' });
+    const row = within(panel).getByTestId('not-received-nr1');
+    expect(row.textContent).toContain('Liya: only 150 arrived');
+    expect(row.textContent).toContain('Bereket');
+    expect(screen.queryByText('Nothing waiting for you.')).toBeNull();
+
+    fireEvent.click(within(row).getByRole('button'));
+    expect(onOpenUnpaidBill).toHaveBeenCalledWith('nr1', '6');
+  });
+
+  it('shows no panel when nothing was reported', async () => {
+    svc.fetchDecisions.mockResolvedValue({ problems: [], walkouts: [] });
+    render(<DecisionsScreen refreshSignal={0} />);
+    await screen.findByText('Nothing waiting for you.');
+    expect(screen.queryByRole('region', { name: 'Money not received' })).toBeNull();
+  });
+});
+
 describe('DecisionsScreen', () => {
   it('shows problems with everyone involved and decides remove from bill with the fault', async () => {
     svc.fetchDecisions.mockResolvedValueOnce({ problems: [problem('p1')], walkouts: [] }).mockResolvedValue({ problems: [], walkouts: [] });

@@ -54,10 +54,12 @@ func (r *billRepository) AttachOrder(ctx context.Context, orderID, billID uuid.U
 
 func (r *billRepository) List(ctx context.Context, tenantID uuid.UUID, filter domain.BillFilter) ([]domain.Bill, error) {
 	rows, err := r.q.ListBills(ctx, sqlc.ListBillsParams{
-		TenantID: converter.UUIDToPg(tenantID),
-		WaiterID: converter.UUIDPtrToPg(filter.WaiterID),
-		BillID:   converter.UUIDPtrToPg(filter.BillID),
-		Since:    converter.TimeToPg(filter.Since),
+		TenantID:   converter.UUIDToPg(tenantID),
+		WaiterID:   converter.UUIDPtrToPg(filter.WaiterID),
+		BillID:     converter.UUIDPtrToPg(filter.BillID),
+		Since:      converter.TimeToPg(filter.Since),
+		Until:      timePtrToPg(filter.Until),
+		ClosedOnly: filter.ClosedOnly,
 	})
 	if err != nil {
 		return nil, err
@@ -89,6 +91,11 @@ func (r *billRepository) List(ctx context.Context, tenantID uuid.UUID, filter do
 			CreatedAt:   converter.PgToTime(row.CreatedAt),
 			ClosedAt:    converter.PgToTimePtr(row.ClosedAt),
 			Payments:    []domain.BillPayment{},
+			Items:       []domain.BillItem{},
+
+			NotReceivedAt:     converter.PgToTimePtr(row.NotReceivedAt),
+			NotReceivedNote:   row.NotReceivedNote,
+			NotReceivedByName: row.NotReceivedByName,
 		}
 		ids[i] = row.ID
 		index[bills[i].ID] = i
@@ -100,6 +107,19 @@ func (r *billRepository) List(ctx context.Context, tenantID uuid.UUID, filter do
 	payments, err := r.q.ListBillPayments(ctx, ids)
 	if err != nil {
 		return nil, err
+	}
+	items, err := r.q.ListBillItems(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range items {
+		i := index[converter.PgToUUID(it.BillID)]
+		bills[i].Items = append(bills[i].Items, domain.BillItem{
+			Name:      it.ItemName,
+			Quantity:  int(it.Quantity),
+			UnitPrice: converter.NumericToFloat(it.UnitPrice),
+			Removed:   it.Removed,
+		})
 	}
 	for _, p := range payments {
 		i := index[converter.PgToUUID(p.BillID)]
@@ -298,8 +318,13 @@ func (r *billRepository) StartShift(ctx context.Context, tenantID, userID uuid.U
 	return toShift(s), nil
 }
 
-func (r *billRepository) EndShift(ctx context.Context, userID uuid.UUID) (*domain.Shift, error) {
-	s, err := r.q.EndShift(ctx, converter.UUIDToPg(userID))
+func (r *billRepository) EndShift(ctx context.Context, userID uuid.UUID, record domain.ShiftCloseRecord) (*domain.Shift, error) {
+	s, err := r.q.EndShift(ctx, sqlc.EndShiftParams{
+		UserID:       converter.UUIDToPg(userID),
+		ExpectedCash: converter.FloatPtrToNumeric(record.ExpectedCash),
+		CountedCash:  converter.FloatPtrToNumeric(record.CountedCash),
+		CloseNote:    record.Note,
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrNoShift
 	}
@@ -311,11 +336,50 @@ func (r *billRepository) EndShift(ctx context.Context, userID uuid.UUID) (*domai
 
 func toShift(s sqlc.StaffShift) *domain.Shift {
 	return &domain.Shift{
-		ID:        converter.PgToUUID(s.ID),
-		UserID:    converter.PgToUUID(s.UserID),
-		StartedAt: converter.PgToTime(s.StartedAt),
-		EndedAt:   converter.PgToTimePtr(s.EndedAt),
+		ID:           converter.PgToUUID(s.ID),
+		UserID:       converter.PgToUUID(s.UserID),
+		StartedAt:    converter.PgToTime(s.StartedAt),
+		EndedAt:      converter.PgToTimePtr(s.EndedAt),
+		ExpectedCash: converter.NumericToFloatPtr(s.ExpectedCash),
+		CountedCash:  converter.NumericToFloatPtr(s.CountedCash),
+		CloseNote:    s.CloseNote,
 	}
+}
+
+func timePtrToPg(t *time.Time) pgtype.Timestamptz {
+	if t == nil {
+		return pgtype.Timestamptz{}
+	}
+	return converter.TimeToPg(*t)
+}
+
+func (r *billRepository) CountWaitingToConfirm(ctx context.Context, tenantID uuid.UUID) (int, error) {
+	n, err := r.q.CountBillsWaitingToConfirm(ctx, converter.UUIDToPg(tenantID))
+	return int(n), err
+}
+
+func (r *billRepository) ConfirmedCash(ctx context.Context, tenantID, cashierID uuid.UUID, from, to time.Time) (float64, error) {
+	rows, err := r.q.ReportCashierShiftByMethod(ctx, sqlc.ReportCashierShiftByMethodParams{
+		TenantID: converter.UUIDToPg(tenantID), ConfirmedBy: converter.UUIDToPg(cashierID),
+		ConfirmedAt: converter.TimeToPg(from), ConfirmedAt_2: converter.TimeToPg(to),
+	})
+	if err != nil {
+		return 0, err
+	}
+	for _, row := range rows {
+		if domain.PaymentMethod(row.Method) == domain.PayCash {
+			return converter.NumericToFloat(row.Amount), nil
+		}
+	}
+	return 0, nil
+}
+
+func (r *billRepository) MarkNotReceived(ctx context.Context, tenantID, billID, actorID uuid.UUID, note string) (bool, error) {
+	n, err := r.q.MarkBillNotReceived(ctx, sqlc.MarkBillNotReceivedParams{
+		ID: converter.UUIDToPg(billID), TenantID: converter.UUIDToPg(tenantID),
+		ActorID: converter.UUIDToPg(actorID), Note: note,
+	})
+	return n > 0, err
 }
 
 // roundMoney keeps Birr amounts to two decimals so sums of payments compare exactly

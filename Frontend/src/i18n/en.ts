@@ -213,6 +213,104 @@ export const en = {
     billCount: (n: number) => `${n} bill${n === 1 ? '' : 's'}`,
     owedCount: (n: number, owed: string) => `${n} bill${n === 1 ? '' : 's'} · ${owed} owed`,
     summary: 'Today at a glance',
+    dishes: (n: number) => `Dishes (${n})`,
+    hideDishes: 'Hide dishes',
+    removed: 'Removed',
+    waitingFor: (minutes: number) =>
+      minutes < 1
+        ? 'Waiting under a minute'
+        : minutes < 60
+          ? `Waiting ${minutes} min`
+          : minutes < 24 * 60
+            ? `Waiting ${Math.floor(minutes / 60)} h ${minutes % 60} min`
+            : `Waiting ${Math.floor(minutes / (24 * 60))} day${minutes >= 48 * 60 ? 's' : ''}`,
+    copyReference: 'Copy',
+    copied: 'Copied',
+    referenceLabel: (ref: string) => `Ref ${ref}`,
+    notReceived: 'Not received',
+    notReceivedHint: 'What arrived, or what is wrong?',
+    notReceivedPlaceholder: 'e.g. only 600 Birr arrived, or no Telebirr SMS',
+    notReceivedSend: 'Tell the manager',
+    notReceivedFlag: (name: string, note: string) => `Reported not received${name ? ` by ${name}` : ''}: ${note}`,
+    today: 'Today',
+    earlierDay: 'Earlier day',
+    earlierDayNote: (day: string) => `Bills closed on ${day}. Open bills are on Today.`,
+  },
+
+  cashierNav: {
+    dashboard: 'Dashboard',
+    bills: 'Bills',
+    history: 'History',
+    reports: 'Reports',
+    overview: 'Overview',
+    insights: 'Insights',
+    waitingBadge: (n: number) => `${n} waiting for you to confirm`,
+  },
+
+  cashierDashboard: {
+    openTables: 'Open tables',
+    billAsked: (n: number) => `${n} asking for the bill`,
+    waiting: 'Waiting to confirm',
+    billsCount: (n: number) => `${n} bill${n === 1 ? '' : 's'}`,
+    confirmed: 'Confirmed today',
+    walkouts: 'Walkouts today',
+    walkoutLoss: (amount: string) => `${amount} not paid`,
+    tablesToday: 'Bills today',
+    tablesTodayHint: 'Every bill opened today, by where it stands',
+    noBills: 'No bills yet today.',
+    latest: 'Latest bills',
+    more: 'more',
+    table: 'Table',
+    waiter: 'Waiter',
+    status: 'Status',
+    time: 'Time',
+    amount: 'Amount',
+  },
+
+  cashierHistory: {
+    tableTitle: 'Closed bills',
+    dateTime: 'Date & time',
+    filter: 'Filter',
+    filterTitle: 'Filter',
+    closeFilter: 'Close filter',
+    dateRange: 'Filter by date range',
+    customRange: 'Custom date range',
+    startDate: 'Start date',
+    endDate: 'End date',
+    apply: 'Apply',
+    byStatus: 'Filter by status',
+    all: 'All',
+    custom: 'Custom',
+    showing: (range: string, n: number) => `${range} · ${n} bill${n === 1 ? '' : 's'}`,
+    none: 'No closed bills for these dates.',
+    noneFiltered: 'No bills match this filter.',
+    rangeProblem: {
+      missing: 'Pick a start and an end date.',
+      backwards: 'The start date must be before the end date.',
+      future: 'The end date cannot be after today.',
+      tooLong: 'Pick at most 93 days.',
+    } as Record<string, string>,
+    presets: {
+      today: 'Today',
+      yesterday: 'Yesterday',
+      thisWeek: 'This week',
+      lastWeek: 'Last week',
+      last7: 'Last 7 days',
+      thisMonth: 'This month',
+      lastMonth: 'Last month',
+      last30: 'Last 30 days',
+      last3Months: 'Last 3 months',
+    } as Record<string, string>,
+    cashier: 'Cashier',
+    method: 'Method',
+    reference: 'Reference',
+    dishes: 'Dishes',
+  },
+
+  cashierReports: {
+    title: 'Reports',
+    subtitle: 'Money received over time, by payment method and by waiter',
+    failed: "Couldn't load the reports. Check the connection and pick the dates again.",
   },
 
   shift: {
@@ -235,6 +333,7 @@ export const en = {
     'shift:open_bills': () => 'A waiter tried to end their shift with unpaid bills',
     'problem:reported': (table: string) => `${tableLabel(table)} reported a problem with a dish`,
     'walkout:marked': (table: string) => `${tableLabel(table)} left without paying`,
+    'bill:not_received': (table: string) => `${tableLabel(table)}: the cashier did not receive the money`,
   } as Record<string, (table: string) => string>,
 
   problems: {
@@ -293,6 +392,8 @@ export const en = {
     over: (minutes: number) => `${minutes} min over`,
     whatToDo: 'What to do',
     walkoutTag: 'Walkout',
+    notReceived: 'Money not received',
+    notReceivedLine: (name: string, note: string) => `${name ? `${name}: ` : ''}${note}`,
   },
 
   financePage: {

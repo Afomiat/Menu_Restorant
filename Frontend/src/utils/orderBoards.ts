@@ -79,6 +79,8 @@ const RESOLVED_BY: Record<string, string[]> = {
   'bill:escalated': ['collected', 'confirmed', 'walkout'],
   'bill:collected': ['confirmed', 'walkout'],
   'bill:unconfirmed': ['confirmed', 'walkout'],
+  // Money a cashier did not receive is settled once someone confirms it
+  'bill:not_received': ['confirmed', 'walkout'],
 };
 
 /** True when a bill banner is out of date because the bill has moved on (for example, confirmed). */

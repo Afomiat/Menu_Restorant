@@ -54,6 +54,18 @@ func (q *Queries) BillSessionHasOrdered(ctx context.Context, arg BillSessionHasO
 	return exists, err
 }
 
+const countBillsWaitingToConfirm = `-- name: CountBillsWaitingToConfirm :one
+SELECT COUNT(*)::int FROM bills WHERE tenant_id = $1 AND status = 'collected'
+`
+
+// Collected bills whose money the cashier has not confirmed yet
+func (q *Queries) CountBillsWaitingToConfirm(ctx context.Context, tenantID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countBillsWaitingToConfirm, tenantID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countOnShiftCashiers = `-- name: CountOnShiftCashiers :one
 SELECT COUNT(*)::int FROM staff_shifts s
 JOIN users u ON u.id = s.user_id
@@ -100,12 +112,30 @@ func (q *Queries) DeleteBill(ctx context.Context, arg DeleteBillParams) error {
 }
 
 const endShift = `-- name: EndShift :one
-UPDATE staff_shifts SET ended_at = NOW() WHERE user_id = $1 AND ended_at IS NULL
-RETURNING id, tenant_id, user_id, started_at, ended_at
+UPDATE staff_shifts
+SET ended_at = NOW(),
+    expected_cash = $1::numeric,
+    counted_cash = $2::numeric,
+    close_note = $3
+WHERE user_id = $4 AND ended_at IS NULL
+RETURNING id, tenant_id, user_id, started_at, ended_at, expected_cash, counted_cash, close_note
 `
 
-func (q *Queries) EndShift(ctx context.Context, userID pgtype.UUID) (StaffShift, error) {
-	row := q.db.QueryRow(ctx, endShift, userID)
+type EndShiftParams struct {
+	ExpectedCash pgtype.Numeric `json:"expected_cash"`
+	CountedCash  pgtype.Numeric `json:"counted_cash"`
+	CloseNote    string         `json:"close_note"`
+	UserID       pgtype.UUID    `json:"user_id"`
+}
+
+// Ends the open shift; a cashier also leaves the cash count (expected, counted, note)
+func (q *Queries) EndShift(ctx context.Context, arg EndShiftParams) (StaffShift, error) {
+	row := q.db.QueryRow(ctx, endShift,
+		arg.ExpectedCash,
+		arg.CountedCash,
+		arg.CloseNote,
+		arg.UserID,
+	)
 	var i StaffShift
 	err := row.Scan(
 		&i.ID,
@@ -113,6 +143,9 @@ func (q *Queries) EndShift(ctx context.Context, userID pgtype.UUID) (StaffShift,
 		&i.UserID,
 		&i.StartedAt,
 		&i.EndedAt,
+		&i.ExpectedCash,
+		&i.CountedCash,
+		&i.CloseNote,
 	)
 	return i, err
 }
@@ -136,7 +169,7 @@ func (q *Queries) GetActiveBillForTable(ctx context.Context, arg GetActiveBillFo
 }
 
 const getOpenShift = `-- name: GetOpenShift :one
-SELECT id, tenant_id, user_id, started_at, ended_at FROM staff_shifts WHERE user_id = $1 AND ended_at IS NULL LIMIT 1
+SELECT id, tenant_id, user_id, started_at, ended_at, expected_cash, counted_cash, close_note FROM staff_shifts WHERE user_id = $1 AND ended_at IS NULL LIMIT 1
 `
 
 func (q *Queries) GetOpenShift(ctx context.Context, userID pgtype.UUID) (StaffShift, error) {
@@ -148,6 +181,9 @@ func (q *Queries) GetOpenShift(ctx context.Context, userID pgtype.UUID) (StaffSh
 		&i.UserID,
 		&i.StartedAt,
 		&i.EndedAt,
+		&i.ExpectedCash,
+		&i.CountedCash,
+		&i.CloseNote,
 	)
 	return i, err
 }
@@ -197,6 +233,51 @@ func (q *Queries) InsertActiveBill(ctx context.Context, arg InsertActiveBillPara
 		arg.WaiterID,
 	)
 	return err
+}
+
+const listBillItems = `-- name: ListBillItems :many
+SELECT o.bill_id, oi.id, oi.item_name, oi.quantity, oi.unit_price, (oi.removed_at IS NOT NULL)::bool AS removed
+FROM order_items oi
+JOIN orders o ON o.id = oi.order_id
+WHERE o.bill_id = ANY($1::uuid[]) AND o.status <> 'cancelled'
+ORDER BY o.created_at, oi.item_name
+`
+
+type ListBillItemsRow struct {
+	BillID    pgtype.UUID    `json:"bill_id"`
+	ID        pgtype.UUID    `json:"id"`
+	ItemName  string         `json:"item_name"`
+	Quantity  int32          `json:"quantity"`
+	UnitPrice pgtype.Numeric `json:"unit_price"`
+	Removed   bool           `json:"removed"`
+}
+
+// The dishes on the bills (orders not cancelled), with the ones removed after a complaint marked
+func (q *Queries) ListBillItems(ctx context.Context, billIds []pgtype.UUID) ([]ListBillItemsRow, error) {
+	rows, err := q.db.Query(ctx, listBillItems, billIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBillItemsRow{}
+	for rows.Next() {
+		var i ListBillItemsRow
+		if err := rows.Scan(
+			&i.BillID,
+			&i.ID,
+			&i.ItemName,
+			&i.Quantity,
+			&i.UnitPrice,
+			&i.Removed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listBillPayments = `-- name: ListBillPayments :many
@@ -251,56 +332,70 @@ func (q *Queries) ListBillPayments(ctx context.Context, billIds []pgtype.UUID) (
 const listBills = `-- name: ListBills :many
 SELECT b.id, b.tenant_id, b.table_id, b.table_number, b.waiter_id, b.status,
        b.requested_at, b.collected_by, b.collected_at, b.confirmed_by, b.confirmed_at,
-       b.created_at, b.closed_at,
+       b.created_at, b.closed_at, b.not_received_at, b.not_received_note,
        COALESCE(w.full_name, '')::text AS waiter_name,
        COALESCE(c.full_name, '')::text AS cashier_name,
+       COALESCE(nr.full_name, '')::text AS not_received_by_name,
        COALESCE((SELECT SUM(o.total_amount) FROM orders o WHERE o.bill_id = b.id AND o.status <> 'cancelled'), 0)::numeric AS total_amount,
        COALESCE((SELECT SUM(p.amount) FROM bill_payments p WHERE p.bill_id = b.id), 0)::numeric AS amount_paid
 FROM bills b
 LEFT JOIN users w ON w.id = b.waiter_id
 LEFT JOIN users c ON c.id = b.confirmed_by
+LEFT JOIN users nr ON nr.id = b.not_received_by
 WHERE b.tenant_id = $1
   AND ($2::uuid IS NULL OR b.waiter_id = $2::uuid)
   AND ($3::uuid IS NULL OR b.id = $3::uuid)
-  AND (b.status IN ('open', 'bill_requested', 'collected') OR b.closed_at >= $4::timestamptz)
+  AND (
+    (NOT $4::bool AND b.status IN ('open', 'bill_requested', 'collected'))
+    OR (b.closed_at >= $5::timestamptz
+        AND ($6::timestamptz IS NULL OR b.closed_at < $6::timestamptz))
+  )
 ORDER BY b.created_at
 `
 
 type ListBillsParams struct {
-	TenantID pgtype.UUID        `json:"tenant_id"`
-	WaiterID pgtype.UUID        `json:"waiter_id"`
-	BillID   pgtype.UUID        `json:"bill_id"`
-	Since    pgtype.Timestamptz `json:"since"`
+	TenantID   pgtype.UUID        `json:"tenant_id"`
+	WaiterID   pgtype.UUID        `json:"waiter_id"`
+	BillID     pgtype.UUID        `json:"bill_id"`
+	ClosedOnly bool               `json:"closed_only"`
+	Since      pgtype.Timestamptz `json:"since"`
+	Until      pgtype.Timestamptz `json:"until"`
 }
 
 type ListBillsRow struct {
-	ID          pgtype.UUID        `json:"id"`
-	TenantID    pgtype.UUID        `json:"tenant_id"`
-	TableID     pgtype.UUID        `json:"table_id"`
-	TableNumber string             `json:"table_number"`
-	WaiterID    pgtype.UUID        `json:"waiter_id"`
-	Status      BillStatus         `json:"status"`
-	RequestedAt pgtype.Timestamptz `json:"requested_at"`
-	CollectedBy pgtype.UUID        `json:"collected_by"`
-	CollectedAt pgtype.Timestamptz `json:"collected_at"`
-	ConfirmedBy pgtype.UUID        `json:"confirmed_by"`
-	ConfirmedAt pgtype.Timestamptz `json:"confirmed_at"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	ClosedAt    pgtype.Timestamptz `json:"closed_at"`
-	WaiterName  string             `json:"waiter_name"`
-	CashierName string             `json:"cashier_name"`
-	TotalAmount pgtype.Numeric     `json:"total_amount"`
-	AmountPaid  pgtype.Numeric     `json:"amount_paid"`
+	ID                pgtype.UUID        `json:"id"`
+	TenantID          pgtype.UUID        `json:"tenant_id"`
+	TableID           pgtype.UUID        `json:"table_id"`
+	TableNumber       string             `json:"table_number"`
+	WaiterID          pgtype.UUID        `json:"waiter_id"`
+	Status            BillStatus         `json:"status"`
+	RequestedAt       pgtype.Timestamptz `json:"requested_at"`
+	CollectedBy       pgtype.UUID        `json:"collected_by"`
+	CollectedAt       pgtype.Timestamptz `json:"collected_at"`
+	ConfirmedBy       pgtype.UUID        `json:"confirmed_by"`
+	ConfirmedAt       pgtype.Timestamptz `json:"confirmed_at"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	ClosedAt          pgtype.Timestamptz `json:"closed_at"`
+	NotReceivedAt     pgtype.Timestamptz `json:"not_received_at"`
+	NotReceivedNote   string             `json:"not_received_note"`
+	WaiterName        string             `json:"waiter_name"`
+	CashierName       string             `json:"cashier_name"`
+	NotReceivedByName string             `json:"not_received_by_name"`
+	TotalAmount       pgtype.Numeric     `json:"total_amount"`
+	AmountPaid        pgtype.Numeric     `json:"amount_paid"`
 }
 
 // Bills with their totals (orders not cancelled) and what has been paid.
-// since: bills confirmed or walked out after this time are included; active ones always are.
+// since: bills confirmed or walked out after this time are included; active ones always are,
+// unless closed_only asks for one past day's closed bills (since to until).
 func (q *Queries) ListBills(ctx context.Context, arg ListBillsParams) ([]ListBillsRow, error) {
 	rows, err := q.db.Query(ctx, listBills,
 		arg.TenantID,
 		arg.WaiterID,
 		arg.BillID,
+		arg.ClosedOnly,
 		arg.Since,
+		arg.Until,
 	)
 	if err != nil {
 		return nil, err
@@ -323,8 +418,11 @@ func (q *Queries) ListBills(ctx context.Context, arg ListBillsParams) ([]ListBil
 			&i.ConfirmedAt,
 			&i.CreatedAt,
 			&i.ClosedAt,
+			&i.NotReceivedAt,
+			&i.NotReceivedNote,
 			&i.WaiterName,
 			&i.CashierName,
+			&i.NotReceivedByName,
 			&i.TotalAmount,
 			&i.AmountPaid,
 		); err != nil {
@@ -400,6 +498,33 @@ func (q *Queries) ListBillsDue(ctx context.Context, now pgtype.Timestamptz) ([]L
 		return nil, err
 	}
 	return items, nil
+}
+
+const markBillNotReceived = `-- name: MarkBillNotReceived :execrows
+UPDATE bills
+SET not_received_at = NOW(), not_received_by = $1::uuid, not_received_note = $2
+WHERE id = $3 AND tenant_id = $4 AND status = 'collected'
+`
+
+type MarkBillNotReceivedParams struct {
+	ActorID  pgtype.UUID `json:"actor_id"`
+	Note     string      `json:"note"`
+	ID       pgtype.UUID `json:"id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+}
+
+// A cashier did not receive the money for a collected bill (or it does not match)
+func (q *Queries) MarkBillNotReceived(ctx context.Context, arg MarkBillNotReceivedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markBillNotReceived,
+		arg.ActorID,
+		arg.Note,
+		arg.ID,
+		arg.TenantID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const markBillReminded = `-- name: MarkBillReminded :exec
@@ -554,7 +679,7 @@ func (q *Queries) SetOrderBill(ctx context.Context, arg SetOrderBillParams) erro
 
 const startShift = `-- name: StartShift :one
 INSERT INTO staff_shifts (tenant_id, user_id) VALUES ($1, $2)
-RETURNING id, tenant_id, user_id, started_at, ended_at
+RETURNING id, tenant_id, user_id, started_at, ended_at, expected_cash, counted_cash, close_note
 `
 
 type StartShiftParams struct {
@@ -571,6 +696,9 @@ func (q *Queries) StartShift(ctx context.Context, arg StartShiftParams) (StaffSh
 		&i.UserID,
 		&i.StartedAt,
 		&i.EndedAt,
+		&i.ExpectedCash,
+		&i.CountedCash,
+		&i.CloseNote,
 	)
 	return i, err
 }

@@ -19,6 +19,8 @@ type Querier interface {
 	CancelOrderInGrace(ctx context.Context, arg CancelOrderInGraceParams) (CancelOrderInGraceRow, error)
 	CopyItemToRemake(ctx context.Context, arg CopyItemToRemakeParams) error
 	CountActiveManagers(ctx context.Context, tenantID pgtype.UUID) (int64, error)
+	// Collected bills whose money the cashier has not confirmed yet
+	CountBillsWaitingToConfirm(ctx context.Context, tenantID pgtype.UUID) (int32, error)
 	// How many cashiers currently have an open shift (to decide who gets bill:collected)
 	CountOnShiftCashiers(ctx context.Context, tenantID pgtype.UUID) (int32, error)
 	// Bills a waiter still holds that are not collected yet
@@ -40,7 +42,8 @@ type Querier interface {
 	DeleteCategory(ctx context.Context, arg DeleteCategoryParams) error
 	DeleteMenuItem(ctx context.Context, arg DeleteMenuItemParams) error
 	DeletePushSubscription(ctx context.Context, endpoint string) error
-	EndShift(ctx context.Context, userID pgtype.UUID) (StaffShift, error)
+	// Ends the open shift; a cashier also leaves the cash count (expected, counted, note)
+	EndShift(ctx context.Context, arg EndShiftParams) (StaffShift, error)
 	FinanceSummary(ctx context.Context, arg FinanceSummaryParams) (FinanceSummaryRow, error)
 	FinanceTopDishes(ctx context.Context, arg FinanceTopDishesParams) ([]FinanceTopDishesRow, error)
 	FinanceTrendDaily(ctx context.Context, arg FinanceTrendDailyParams) ([]FinanceTrendDailyRow, error)
@@ -76,9 +79,12 @@ type Querier interface {
 	ListAllCategoriesByTenant(ctx context.Context, tenantID pgtype.UUID) ([]Category, error)
 	// Every dish, hidden ones included, for the manager's dashboard
 	ListAllMenuItemsByTenant(ctx context.Context, tenantID pgtype.UUID) ([]MenuItem, error)
+	// The dishes on the bills (orders not cancelled), with the ones removed after a complaint marked
+	ListBillItems(ctx context.Context, billIds []pgtype.UUID) ([]ListBillItemsRow, error)
 	ListBillPayments(ctx context.Context, billIds []pgtype.UUID) ([]ListBillPaymentsRow, error)
 	// Bills with their totals (orders not cancelled) and what has been paid.
-	// since: bills confirmed or walked out after this time are included; active ones always are.
+	// since: bills confirmed or walked out after this time are included; active ones always are,
+	// unless closed_only asks for one past day's closed bills (since to until).
 	ListBills(ctx context.Context, arg ListBillsParams) ([]ListBillsRow, error)
 	// Pro bills whose reminder or alert is due, with the restaurant's times (defaults 10/20/15/120)
 	ListBillsDue(ctx context.Context, now pgtype.Timestamptz) ([]ListBillsDueRow, error)
@@ -100,6 +106,8 @@ type Querier interface {
 	// Dishes on the listed walkout bills (excluding cancelled orders and removed items)
 	ListWalkoutItems(ctx context.Context, billIds []pgtype.UUID) ([]ListWalkoutItemsRow, error)
 	ListWalkouts(ctx context.Context, arg ListWalkoutsParams) ([]ListWalkoutsRow, error)
+	// A cashier did not receive the money for a collected bill (or it does not match)
+	MarkBillNotReceived(ctx context.Context, arg MarkBillNotReceivedParams) (int64, error)
 	MarkBillReminded(ctx context.Context, arg MarkBillRemindedParams) error
 	MarkItemRemoved(ctx context.Context, id pgtype.UUID) (int64, error)
 	MarkOrderVeryLateAlerted(ctx context.Context, id pgtype.UUID) error
@@ -113,6 +121,10 @@ type Querier interface {
 	ReduceOrderTotal(ctx context.Context, arg ReduceOrderTotalParams) error
 	// One cashier's confirmed money between the times
 	ReportCashierShift(ctx context.Context, arg ReportCashierShiftParams) (ReportCashierShiftRow, error)
+	// One cashier's confirmed money between the times, per payment method
+	ReportCashierShiftByMethod(ctx context.Context, arg ReportCashierShiftByMethodParams) ([]ReportCashierShiftByMethodRow, error)
+	// Per waiter: money this cashier confirmed between the times, and money still waiting to be confirmed
+	ReportCashierShiftByWaiter(ctx context.Context, arg ReportCashierShiftByWaiterParams) ([]ReportCashierShiftByWaiterRow, error)
 	// Per dish: how many orders with it were cooked, average cooking minutes against the target, and how many ran late
 	ReportKitchen(ctx context.Context, arg ReportKitchenParams) ([]ReportKitchenRow, error)
 	// Bills created before the day ends that are still not confirmed (end of day check)

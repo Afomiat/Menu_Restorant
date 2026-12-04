@@ -261,6 +261,19 @@ export interface Bill {
   created_at: string;
   closed_at: string | null;
   payments: BillPayment[];
+  /** The dishes on the bill; removed ones were taken off after a complaint. */
+  items?: BillItem[];
+  /** A cashier reported the money as not received (or not matching). */
+  not_received_at?: string | null;
+  not_received_note?: string;
+  not_received_by_name?: string;
+}
+
+export interface BillItem {
+  name: string;
+  quantity: number;
+  unit_price: number;
+  removed: boolean;
 }
 
 export interface Shift {
@@ -268,6 +281,10 @@ export interface Shift {
   user_id: string;
   started_at: string;
   ended_at: string | null;
+  /** A cashier's cash count when the shift ended. */
+  expected_cash?: number | null;
+  counted_cash?: number | null;
+  close_note?: string;
 }
 
 /** A waiter or manager a bill can be handed to. */
@@ -328,6 +345,8 @@ export interface Walkout {
 export interface Decisions {
   problems: Problem[];
   walkouts: Walkout[];
+  /** Collected bills a cashier reported as not received. */
+  not_received?: Bill[];
 }
 
 export interface WaiterTotals {
@@ -362,6 +381,23 @@ export interface ShiftReport {
   collected: number;
   not_confirmed: number;
   confirmed: number;
+  /** Cashiers: confirmed money per method and per waiter, the cash the drawer should hold, and what still waits. */
+  by_method?: { method: PaymentMethod; payments: number; amount: number }[];
+  by_waiter?: ShiftWaiterTotal[];
+  expected_cash?: number;
+  waiting_bills?: number;
+  waiting_amount?: number;
+  /** The cash count left when the shift ended. */
+  counted_cash?: number | null;
+  close_note?: string;
+}
+
+export interface ShiftWaiterTotal {
+  waiter_id: string | null;
+  waiter_name: string;
+  bills: number;
+  confirmed: number;
+  waiting: number;
 }
 
 export interface FinanceSummary {

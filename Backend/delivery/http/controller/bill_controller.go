@@ -4,6 +4,7 @@ import (
     "errors"
     "log"
     "net/http"
+    "time"
 
     "github.com/gin-gonic/gin"
     "github.com/google/uuid"
@@ -57,7 +58,25 @@ func (ctrl *BillController) ListBills(c *gin.Context) {
     if !ok {
         return
     }
-    bills, err := ctrl.billUsecase.List(c.Request.Context(), actor, tenantID)
+    var bills []domain.Bill
+    var err error
+    // Closed bills of earlier days: ?from=YYYY-MM-DD&to=YYYY-MM-DD, or one day with ?date= (Ethiopian time)
+    from, to := c.Query("from"), c.Query("to")
+    if date := c.Query("date"); date != "" {
+        from, to = date, date
+    }
+    if from != "" || to != "" {
+        eat := time.FixedZone("EAT", 3*60*60)
+        start, fromErr := time.ParseInLocation("2006-01-02", from, eat)
+        end, toErr := time.ParseInLocation("2006-01-02", to, eat)
+        if fromErr != nil || toErr != nil {
+            c.JSON(http.StatusBadRequest, gin.H{"error": "dates must look like 2026-12-04"})
+            return
+        }
+        bills, err = ctrl.billUsecase.ListClosed(c.Request.Context(), actor, tenantID, start, end)
+    } else {
+        bills, err = ctrl.billUsecase.List(c.Request.Context(), actor, tenantID)
+    }
     if err != nil {
         writeBillError(c, err)
         return
@@ -85,6 +104,20 @@ func (ctrl *BillController) Collect(c *gin.Context) {
 func (ctrl *BillController) Confirm(c *gin.Context) {
     ctrl.billAction(c, func(actor domain.Actor, tenantID, billID uuid.UUID) (*domain.Bill, error) {
         return ctrl.billUsecase.Confirm(c.Request.Context(), actor, tenantID, billID)
+    })
+}
+
+// NotReceived handles POST /api/v1/admin/bills/:id/not-received: the money did not arrive or does not match
+func (ctrl *BillController) NotReceived(c *gin.Context) {
+    var req struct {
+        Note string `json:"note"`
+    }
+    if err := c.ShouldBindJSON(&req); err != nil {
+        c.JSON(http.StatusBadRequest, gin.H{"error": "say what is wrong"})
+        return
+    }
+    ctrl.billAction(c, func(actor domain.Actor, tenantID, billID uuid.UUID) (*domain.Bill, error) {
+        return ctrl.billUsecase.MarkNotReceived(c.Request.Context(), actor, tenantID, billID, req.Note)
     })
 }
 
@@ -149,13 +182,25 @@ func (ctrl *BillController) StartShift(c *gin.Context) {
     c.JSON(http.StatusOK, gin.H{"data": shift})
 }
 
-// EndShift handles POST /api/v1/admin/shifts/end; refused while a waiter holds unpaid bills
+// EndShift handles POST /api/v1/admin/shifts/end; refused while a waiter holds unpaid bills.
+// A cashier sends the cash counted in the drawer: {"counted_cash": 1250, "note": "..."}
 func (ctrl *BillController) EndShift(c *gin.Context) {
     actor, tenantID, ok := billActor(c)
     if !ok {
         return
     }
-    shift, err := ctrl.billUsecase.EndShift(c.Request.Context(), actor, tenantID)
+    var req struct {
+        CountedCash *float64 `json:"counted_cash"`
+        Note        string   `json:"note"`
+    }
+    // The body is optional: waiters end a shift without one
+    if c.Request.ContentLength > 0 {
+        if err := c.ShouldBindJSON(&req); err != nil {
+            c.JSON(http.StatusBadRequest, gin.H{"error": "counted_cash must be a number"})
+            return
+        }
+    }
+    shift, err := ctrl.billUsecase.EndShift(c.Request.Context(), actor, tenantID, domain.ShiftClose{CountedCash: req.CountedCash, Note: req.Note})
     if err != nil {
         writeBillError(c, err)
         return
@@ -194,7 +239,10 @@ func billActor(c *gin.Context) (domain.Actor, uuid.UUID, bool) {
 func writeBillError(c *gin.Context, err error) {
     var validation *domain.ValidationError
     var openBills *domain.OpenBillsError
+    var waiting *domain.BillsWaitingError
     switch {
+    case errors.As(err, &waiting):
+        c.JSON(http.StatusConflict, gin.H{"error": "BILLS_WAITING", "message": waiting.Error(), "count": waiting.Count})
     case errors.As(err, &validation):
         c.JSON(http.StatusBadRequest, gin.H{"error": validation.Message})
     case errors.As(err, &openBills):

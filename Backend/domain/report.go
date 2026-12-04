@@ -64,6 +64,25 @@ type ShiftReport struct {
 	Collected    float64    `json:"collected"`
 	NotConfirmed float64    `json:"not_confirmed"`
 	Confirmed    float64    `json:"confirmed"`
+
+	// Cashiers: confirmed money per payment method and per waiter, and what still waits
+	ByMethod      []MethodTotal      `json:"by_method,omitempty"`
+	ByWaiter      []ShiftWaiterTotal `json:"by_waiter,omitempty"`
+	ExpectedCash  float64            `json:"expected_cash"`
+	WaitingBills  int                `json:"waiting_bills"`
+	WaitingAmount float64            `json:"waiting_amount"`
+	// The cash count left when the shift ended (cashiers)
+	CountedCash *float64 `json:"counted_cash"`
+	CloseNote   string   `json:"close_note"`
+}
+
+// ShiftWaiterTotal is one waiter's money in a cashier's shift
+type ShiftWaiterTotal struct {
+	WaiterID   *uuid.UUID `json:"waiter_id"`
+	WaiterName string     `json:"waiter_name"`
+	Bills      int        `json:"bills"`
+	Confirmed  float64    `json:"confirmed"`
+	Waiting    float64    `json:"waiting"`
 }
 
 var ErrNoShiftYet = errors.New("no shift yet: start a shift to see your totals")

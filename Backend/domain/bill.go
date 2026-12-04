@@ -67,6 +67,20 @@ type Bill struct {
 	CreatedAt   time.Time     `json:"created_at"`
 	ClosedAt    *time.Time    `json:"closed_at"`
 	Payments    []BillPayment `json:"payments"`
+	// The dishes on the bill, removed ones (after a complaint) marked
+	Items []BillItem `json:"items"`
+	// A cashier reported the money as not received (or not matching)
+	NotReceivedAt     *time.Time `json:"not_received_at"`
+	NotReceivedNote   string     `json:"not_received_note"`
+	NotReceivedByName string     `json:"not_received_by_name"`
+}
+
+// BillItem is one dish line on a bill
+type BillItem struct {
+	Name      string  `json:"name"`
+	Quantity  int     `json:"quantity"`
+	UnitPrice float64 `json:"unit_price"`
+	Removed   bool    `json:"removed"`
 }
 
 // BillFilter narrows a bill list: one waiter's bills, one bill, and closed bills since a time
@@ -74,6 +88,9 @@ type BillFilter struct {
 	WaiterID *uuid.UUID
 	BillID   *uuid.UUID
 	Since    time.Time
+	// Until and ClosedOnly ask for one past day's closed bills only
+	Until      *time.Time
+	ClosedOnly bool
 }
 
 // BillDue is a bill with the reminders and alerts that are due for it
@@ -93,6 +110,32 @@ type Shift struct {
 	UserID    uuid.UUID  `json:"user_id"`
 	StartedAt time.Time  `json:"started_at"`
 	EndedAt   *time.Time `json:"ended_at"`
+	// A cashier's cash count when the shift ended
+	ExpectedCash *float64 `json:"expected_cash"`
+	CountedCash  *float64 `json:"counted_cash"`
+	CloseNote    string   `json:"close_note"`
+}
+
+// ShiftClose is what a cashier enters when ending a shift: the cash counted and why it differs
+type ShiftClose struct {
+	CountedCash *float64
+	Note        string
+}
+
+// ShiftCloseRecord is what is saved with an ended shift
+type ShiftCloseRecord struct {
+	ExpectedCash *float64
+	CountedCash  *float64
+	Note         string
+}
+
+// BillsWaitingError: the only cashier on shift cannot leave while money waits to be confirmed
+type BillsWaitingError struct {
+	Count int
+}
+
+func (e *BillsWaitingError) Error() string {
+	return fmt.Sprintf("%d bill(s) are still waiting for you to confirm the money. Confirm them, or report them as not received, before ending the shift", e.Count)
 }
 
 type CollectInput struct {
@@ -134,6 +177,12 @@ type BillRepository interface {
 	// Merge moves a bill's orders and payments onto another bill and removes it
 	Merge(ctx context.Context, tenantID, fromBillID, toBillID uuid.UUID, table *RestaurantTable) error
 	CountWaiterUnpaid(ctx context.Context, tenantID, waiterID uuid.UUID) (int, error)
+	// CountWaitingToConfirm returns how many collected bills wait for a cashier
+	CountWaitingToConfirm(ctx context.Context, tenantID uuid.UUID) (int, error)
+	// ConfirmedCash is the cash a cashier confirmed between the times (what the drawer should hold)
+	ConfirmedCash(ctx context.Context, tenantID, cashierID uuid.UUID, from, to time.Time) (float64, error)
+	// MarkNotReceived flags a collected bill; false when the bill is not collected
+	MarkNotReceived(ctx context.Context, tenantID, billID, actorID uuid.UUID, note string) (bool, error)
 	// CountOnShiftCashiers returns how many cashiers currently have an open shift
 	CountOnShiftCashiers(ctx context.Context, tenantID uuid.UUID) (int, error)
 	// RequestedBillForTable returns the table's bill waiting for payment, if any
@@ -144,13 +193,17 @@ type BillRepository interface {
 
 	OpenShift(ctx context.Context, userID uuid.UUID) (*Shift, error)
 	StartShift(ctx context.Context, tenantID, userID uuid.UUID) (*Shift, error)
-	EndShift(ctx context.Context, userID uuid.UUID) (*Shift, error)
+	EndShift(ctx context.Context, userID uuid.UUID, record ShiftCloseRecord) (*Shift, error)
 }
 
 type BillUsecase interface {
 	// AttachOrder puts a new Pro order on its table's bill
 	AttachOrder(ctx context.Context, tenant *Tenant, order *Order) error
 	List(ctx context.Context, actor Actor, tenantID uuid.UUID) ([]Bill, error)
+	// ListClosed lists the bills closed from one day to another, both included (Ethiopian time)
+	ListClosed(ctx context.Context, actor Actor, tenantID uuid.UUID, from, to time.Time) ([]Bill, error)
+	// MarkNotReceived is the cashier's "the money did not arrive / does not match"; the manager is alerted
+	MarkNotReceived(ctx context.Context, actor Actor, tenantID, billID uuid.UUID, note string) (*Bill, error)
 	// RequestByCustomer is the customer's "Ask for the bill" button
 	RequestByCustomer(ctx context.Context, tenantID uuid.UUID, tableNumber string) (*Bill, error)
 	Collect(ctx context.Context, actor Actor, tenantID, billID uuid.UUID, input CollectInput) (*Bill, error)
@@ -162,5 +215,5 @@ type BillUsecase interface {
 
 	CurrentShift(ctx context.Context, actor Actor) (*Shift, error)
 	StartShift(ctx context.Context, actor Actor, tenantID uuid.UUID) (*Shift, error)
-	EndShift(ctx context.Context, actor Actor, tenantID uuid.UUID) (*Shift, error)
+	EndShift(ctx context.Context, actor Actor, tenantID uuid.UUID, close ShiftClose) (*Shift, error)
 }

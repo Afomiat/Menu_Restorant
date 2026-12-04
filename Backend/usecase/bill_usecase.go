@@ -1,8 +1,10 @@
 package usecase
 
 import (
+	"fmt"
 	"context"
 	"log"
+	"math"
 	"strings"
 	"time"
 
@@ -59,6 +61,56 @@ func (u *billUsecase) List(ctx context.Context, actor domain.Actor, tenantID uui
 		filter.WaiterID = &actor.ID
 	}
 	return u.billRepo.List(ctx, tenantID, filter)
+}
+
+// MaxHistoryDays keeps one history request to about three months of bills
+const MaxHistoryDays = 93
+
+// ListClosed lists the bills closed from one day to another (both included); waiters only see their own
+func (u *billUsecase) ListClosed(ctx context.Context, actor domain.Actor, tenantID uuid.UUID, from, to time.Time) ([]domain.Bill, error) {
+	start := startOfToday(from)
+	end := startOfToday(to).AddDate(0, 0, 1)
+	if !end.After(start) {
+		return nil, &domain.ValidationError{Message: "the start date must not be after the end date"}
+	}
+	if end.Sub(start) > MaxHistoryDays*24*time.Hour {
+		return nil, &domain.ValidationError{Message: fmt.Sprintf("pick at most %d days", MaxHistoryDays)}
+	}
+	filter := domain.BillFilter{Since: start, Until: &end, ClosedOnly: true}
+	if actor.Role == domain.RoleWaiter {
+		filter.WaiterID = &actor.ID
+	}
+	return u.billRepo.List(ctx, tenantID, filter)
+}
+
+// maxNotReceivedNote keeps the cashier's note short enough for an alert
+const maxNotReceivedNote = 300
+
+func (u *billUsecase) MarkNotReceived(ctx context.Context, actor domain.Actor, tenantID, billID uuid.UUID, note string) (*domain.Bill, error) {
+	note = strings.TrimSpace(note)
+	if note == "" {
+		return nil, &domain.ValidationError{Message: "say what is wrong, for example the amount that arrived"}
+	}
+	if len([]rune(note)) > maxNotReceivedNote {
+		return nil, &domain.ValidationError{Message: "the note is too long"}
+	}
+	bill, err := u.billRepo.Get(ctx, tenantID, billID)
+	if err != nil {
+		return nil, err
+	}
+	marked, err := u.billRepo.MarkNotReceived(ctx, tenantID, billID, actor.ID, note)
+	if err != nil {
+		return nil, err
+	}
+	if !marked {
+		// Only money a waiter handed over can be missing
+		return nil, domain.ErrBillState
+	}
+	u.record(ctx, bill, actor.ID, domain.ActionBillNotReceived, map[string]interface{}{"note": note, "amount": bill.AmountPaid})
+	event := billEvent(bill)
+	event["note"] = note
+	u.notifier.NotifyStaff(tenantID, managersOnly, "bill:not_received", event)
+	return u.billRepo.Get(ctx, tenantID, billID)
 }
 
 func (u *billUsecase) RequestByCustomer(ctx context.Context, tenantID uuid.UUID, tableNumber string) (*domain.Bill, error) {
@@ -237,8 +289,10 @@ func (u *billUsecase) StartShift(ctx context.Context, actor domain.Actor, tenant
 	return shift, nil
 }
 
-func (u *billUsecase) EndShift(ctx context.Context, actor domain.Actor, tenantID uuid.UUID) (*domain.Shift, error) {
-	if actor.Role == domain.RoleWaiter {
+func (u *billUsecase) EndShift(ctx context.Context, actor domain.Actor, tenantID uuid.UUID, close domain.ShiftClose) (*domain.Shift, error) {
+	var record domain.ShiftCloseRecord
+	switch actor.Role {
+	case domain.RoleWaiter:
 		unpaid, err := u.billRepo.CountWaiterUnpaid(ctx, tenantID, actor.ID)
 		if err != nil {
 			return nil, err
@@ -250,13 +304,55 @@ func (u *billUsecase) EndShift(ctx context.Context, actor domain.Actor, tenantID
 			})
 			return nil, &domain.OpenBillsError{Count: unpaid}
 		}
+	case domain.RoleCashier:
+		shift, err := u.billRepo.OpenShift(ctx, actor.ID)
+		if err != nil {
+			return nil, err
+		}
+		if shift == nil {
+			return nil, domain.ErrNoShift
+		}
+		// The last cashier on shift cannot leave money unconfirmed: nobody would be there to take it
+		waiting, err := u.billRepo.CountWaitingToConfirm(ctx, tenantID)
+		if err != nil {
+			return nil, err
+		}
+		if waiting > 0 {
+			if cashiers, err := u.billRepo.CountOnShiftCashiers(ctx, tenantID); err == nil && cashiers <= 1 {
+				return nil, &domain.BillsWaitingError{Count: waiting}
+			}
+		}
+		if close.CountedCash == nil || *close.CountedCash < 0 {
+			return nil, &domain.ValidationError{Message: "count the cash in the drawer and enter the amount"}
+		}
+		note := strings.TrimSpace(close.Note)
+		if len([]rune(note)) > maxNotReceivedNote {
+			return nil, &domain.ValidationError{Message: "the note is too long"}
+		}
+		expected, err := u.billRepo.ConfirmedCash(ctx, tenantID, actor.ID, shift.StartedAt, u.now())
+		if err != nil {
+			return nil, err
+		}
+		counted := roundMoney(*close.CountedCash)
+		record = domain.ShiftCloseRecord{ExpectedCash: &expected, CountedCash: &counted, Note: note}
 	}
-	shift, err := u.billRepo.EndShift(ctx, actor.ID)
+	shift, err := u.billRepo.EndShift(ctx, actor.ID, record)
 	if err != nil {
 		return nil, err
 	}
-	recordActivity(ctx, u.activityRepo, domain.Activity{TenantID: tenantID, ActorID: actor.ID, Action: domain.ActionShiftEnded})
+	details := map[string]interface{}{}
+	if record.CountedCash != nil {
+		details["expected_cash"] = *record.ExpectedCash
+		details["counted_cash"] = *record.CountedCash
+		details["difference"] = roundMoney(*record.CountedCash - *record.ExpectedCash)
+	}
+	recordActivity(ctx, u.activityRepo, domain.Activity{TenantID: tenantID, ActorID: actor.ID, Action: domain.ActionShiftEnded, Details: details})
 	return shift, nil
+}
+
+// roundMoney keeps Birr amounts to two decimals
+func roundMoney(v float64) float64 {
+	return math.Round(v*100) / 100
 }
 
 // ownBill loads a bill a waiter may act on: their own; managers may act on any

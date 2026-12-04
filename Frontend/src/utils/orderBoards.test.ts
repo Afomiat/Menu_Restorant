@@ -101,6 +101,11 @@ describe('isBillAlertResolved', () => {
     expect(isBillAlertResolved('bill:requested', 'b2', bills)).toBe(true);
   });
 
+  it('clears "money not received" once someone confirms the money', () => {
+    expect(isBillAlertResolved('bill:not_received', 'b1', bills)).toBe(true);
+    expect(isBillAlertResolved('bill:not_received', 'b2', bills)).toBe(false);
+  });
+
   it('keeps alerts that are not about a known bill', () => {
     expect(isBillAlertResolved('bill:collected', 'missing', bills)).toBe(false);
     expect(isBillAlertResolved('bill:collected', undefined, bills)).toBe(false);

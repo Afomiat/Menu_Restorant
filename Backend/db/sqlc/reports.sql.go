@@ -12,7 +12,7 @@ import (
 )
 
 const lastShift = `-- name: LastShift :one
-SELECT id, tenant_id, user_id, started_at, ended_at FROM staff_shifts
+SELECT id, tenant_id, user_id, started_at, ended_at, expected_cash, counted_cash, close_note FROM staff_shifts
 WHERE user_id = $1 ORDER BY started_at DESC LIMIT 1
 `
 
@@ -25,6 +25,9 @@ func (q *Queries) LastShift(ctx context.Context, userID pgtype.UUID) (StaffShift
 		&i.UserID,
 		&i.StartedAt,
 		&i.EndedAt,
+		&i.ExpectedCash,
+		&i.CountedCash,
+		&i.CloseNote,
 	)
 	return i, err
 }
@@ -59,6 +62,117 @@ func (q *Queries) ReportCashierShift(ctx context.Context, arg ReportCashierShift
 	var i ReportCashierShiftRow
 	err := row.Scan(&i.Bills, &i.Confirmed)
 	return i, err
+}
+
+const reportCashierShiftByMethod = `-- name: ReportCashierShiftByMethod :many
+SELECT p.method, COUNT(*)::int AS payments, COALESCE(SUM(p.amount), 0)::numeric AS amount
+FROM bills b
+JOIN bill_payments p ON p.bill_id = b.id
+WHERE b.tenant_id = $1 AND b.confirmed_by = $2 AND b.confirmed_at >= $3 AND b.confirmed_at < $4
+GROUP BY p.method
+ORDER BY p.method
+`
+
+type ReportCashierShiftByMethodParams struct {
+	TenantID      pgtype.UUID        `json:"tenant_id"`
+	ConfirmedBy   pgtype.UUID        `json:"confirmed_by"`
+	ConfirmedAt   pgtype.Timestamptz `json:"confirmed_at"`
+	ConfirmedAt_2 pgtype.Timestamptz `json:"confirmed_at_2"`
+}
+
+type ReportCashierShiftByMethodRow struct {
+	Method   PaymentMethod  `json:"method"`
+	Payments int32          `json:"payments"`
+	Amount   pgtype.Numeric `json:"amount"`
+}
+
+// One cashier's confirmed money between the times, per payment method
+func (q *Queries) ReportCashierShiftByMethod(ctx context.Context, arg ReportCashierShiftByMethodParams) ([]ReportCashierShiftByMethodRow, error) {
+	rows, err := q.db.Query(ctx, reportCashierShiftByMethod,
+		arg.TenantID,
+		arg.ConfirmedBy,
+		arg.ConfirmedAt,
+		arg.ConfirmedAt_2,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReportCashierShiftByMethodRow{}
+	for rows.Next() {
+		var i ReportCashierShiftByMethodRow
+		if err := rows.Scan(&i.Method, &i.Payments, &i.Amount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reportCashierShiftByWaiter = `-- name: ReportCashierShiftByWaiter :many
+SELECT p.collected_by AS waiter_id,
+       COALESCE(u.full_name, '')::text AS waiter_name,
+       COUNT(DISTINCT b.id) FILTER (WHERE b.status = 'confirmed')::int AS bills,
+       COALESCE(SUM(p.amount) FILTER (WHERE b.status = 'confirmed'), 0)::numeric AS confirmed,
+       COALESCE(SUM(p.amount) FILTER (WHERE b.status = 'collected'), 0)::numeric AS waiting
+FROM bill_payments p
+JOIN bills b ON b.id = p.bill_id
+LEFT JOIN users u ON u.id = p.collected_by
+WHERE p.tenant_id = $1
+  AND ((b.status = 'confirmed' AND b.confirmed_by = $2 AND b.confirmed_at >= $3 AND b.confirmed_at < $4)
+       OR b.status = 'collected')
+GROUP BY p.collected_by, u.full_name
+ORDER BY waiter_name
+`
+
+type ReportCashierShiftByWaiterParams struct {
+	TenantID  pgtype.UUID        `json:"tenant_id"`
+	CashierID pgtype.UUID        `json:"cashier_id"`
+	FromTime  pgtype.Timestamptz `json:"from_time"`
+	ToTime    pgtype.Timestamptz `json:"to_time"`
+}
+
+type ReportCashierShiftByWaiterRow struct {
+	WaiterID   pgtype.UUID    `json:"waiter_id"`
+	WaiterName string         `json:"waiter_name"`
+	Bills      int32          `json:"bills"`
+	Confirmed  pgtype.Numeric `json:"confirmed"`
+	Waiting    pgtype.Numeric `json:"waiting"`
+}
+
+// Per waiter: money this cashier confirmed between the times, and money still waiting to be confirmed
+func (q *Queries) ReportCashierShiftByWaiter(ctx context.Context, arg ReportCashierShiftByWaiterParams) ([]ReportCashierShiftByWaiterRow, error) {
+	rows, err := q.db.Query(ctx, reportCashierShiftByWaiter,
+		arg.TenantID,
+		arg.CashierID,
+		arg.FromTime,
+		arg.ToTime,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReportCashierShiftByWaiterRow{}
+	for rows.Next() {
+		var i ReportCashierShiftByWaiterRow
+		if err := rows.Scan(
+			&i.WaiterID,
+			&i.WaiterName,
+			&i.Bills,
+			&i.Confirmed,
+			&i.Waiting,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const reportKitchen = `-- name: ReportKitchen :many

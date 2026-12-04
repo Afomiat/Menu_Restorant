@@ -11,22 +11,47 @@ LIMIT 1;
 
 -- name: ListBills :many
 -- Bills with their totals (orders not cancelled) and what has been paid.
--- since: bills confirmed or walked out after this time are included; active ones always are.
+-- since: bills confirmed or walked out after this time are included; active ones always are,
+-- unless closed_only asks for one past day's closed bills (since to until).
 SELECT b.id, b.tenant_id, b.table_id, b.table_number, b.waiter_id, b.status,
        b.requested_at, b.collected_by, b.collected_at, b.confirmed_by, b.confirmed_at,
-       b.created_at, b.closed_at,
+       b.created_at, b.closed_at, b.not_received_at, b.not_received_note,
        COALESCE(w.full_name, '')::text AS waiter_name,
        COALESCE(c.full_name, '')::text AS cashier_name,
+       COALESCE(nr.full_name, '')::text AS not_received_by_name,
        COALESCE((SELECT SUM(o.total_amount) FROM orders o WHERE o.bill_id = b.id AND o.status <> 'cancelled'), 0)::numeric AS total_amount,
        COALESCE((SELECT SUM(p.amount) FROM bill_payments p WHERE p.bill_id = b.id), 0)::numeric AS amount_paid
 FROM bills b
 LEFT JOIN users w ON w.id = b.waiter_id
 LEFT JOIN users c ON c.id = b.confirmed_by
+LEFT JOIN users nr ON nr.id = b.not_received_by
 WHERE b.tenant_id = sqlc.arg('tenant_id')
   AND (sqlc.narg('waiter_id')::uuid IS NULL OR b.waiter_id = sqlc.narg('waiter_id')::uuid)
   AND (sqlc.narg('bill_id')::uuid IS NULL OR b.id = sqlc.narg('bill_id')::uuid)
-  AND (b.status IN ('open', 'bill_requested', 'collected') OR b.closed_at >= sqlc.arg('since')::timestamptz)
+  AND (
+    (NOT sqlc.arg('closed_only')::bool AND b.status IN ('open', 'bill_requested', 'collected'))
+    OR (b.closed_at >= sqlc.arg('since')::timestamptz
+        AND (sqlc.narg('until')::timestamptz IS NULL OR b.closed_at < sqlc.narg('until')::timestamptz))
+  )
 ORDER BY b.created_at;
+
+-- name: ListBillItems :many
+-- The dishes on the bills (orders not cancelled), with the ones removed after a complaint marked
+SELECT o.bill_id, oi.id, oi.item_name, oi.quantity, oi.unit_price, (oi.removed_at IS NOT NULL)::bool AS removed
+FROM order_items oi
+JOIN orders o ON o.id = oi.order_id
+WHERE o.bill_id = ANY(sqlc.arg('bill_ids')::uuid[]) AND o.status <> 'cancelled'
+ORDER BY o.created_at, oi.item_name;
+
+-- name: MarkBillNotReceived :execrows
+-- A cashier did not receive the money for a collected bill (or it does not match)
+UPDATE bills
+SET not_received_at = NOW(), not_received_by = sqlc.narg('actor_id')::uuid, not_received_note = sqlc.arg('note')
+WHERE id = sqlc.arg('id') AND tenant_id = sqlc.arg('tenant_id') AND status = 'collected';
+
+-- name: CountBillsWaitingToConfirm :one
+-- Collected bills whose money the cashier has not confirmed yet
+SELECT COUNT(*)::int FROM bills WHERE tenant_id = $1 AND status = 'collected';
 
 -- name: ListBillPayments :many
 SELECT p.id, p.bill_id, p.amount, p.method, p.reference, p.collected_by, p.collected_at,
@@ -112,15 +137,21 @@ JOIN users u ON u.id = s.user_id
 WHERE u.tenant_id = $1 AND u.role = 'cashier' AND u.is_active = true AND s.ended_at IS NULL;
 
 -- name: GetOpenShift :one
-SELECT id, tenant_id, user_id, started_at, ended_at FROM staff_shifts WHERE user_id = $1 AND ended_at IS NULL LIMIT 1;
+SELECT id, tenant_id, user_id, started_at, ended_at, expected_cash, counted_cash, close_note FROM staff_shifts WHERE user_id = $1 AND ended_at IS NULL LIMIT 1;
 
 -- name: StartShift :one
 INSERT INTO staff_shifts (tenant_id, user_id) VALUES ($1, $2)
-RETURNING id, tenant_id, user_id, started_at, ended_at;
+RETURNING id, tenant_id, user_id, started_at, ended_at, expected_cash, counted_cash, close_note;
 
 -- name: EndShift :one
-UPDATE staff_shifts SET ended_at = NOW() WHERE user_id = $1 AND ended_at IS NULL
-RETURNING id, tenant_id, user_id, started_at, ended_at;
+-- Ends the open shift; a cashier also leaves the cash count (expected, counted, note)
+UPDATE staff_shifts
+SET ended_at = NOW(),
+    expected_cash = sqlc.narg('expected_cash')::numeric,
+    counted_cash = sqlc.narg('counted_cash')::numeric,
+    close_note = sqlc.arg('close_note')
+WHERE user_id = sqlc.arg('user_id') AND ended_at IS NULL
+RETURNING id, tenant_id, user_id, started_at, ended_at, expected_cash, counted_cash, close_note;
 
 -- name: SetOrderBill :exec
 UPDATE orders SET bill_id = $2 WHERE id = $1;

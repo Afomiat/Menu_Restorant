@@ -26,6 +26,8 @@ type stubBills struct {
 	err      error
 	attached []uuid.UUID
 	rescans  []string
+	// lastClose is what the last EndShift call received
+	lastClose domain.ShiftClose
 }
 
 func (s *stubBills) call(name string) (*domain.Bill, error) {
@@ -73,11 +75,21 @@ func (s *stubBills) CurrentShift(ctx context.Context, a domain.Actor) (*domain.S
 func (s *stubBills) StartShift(ctx context.Context, a domain.Actor, t uuid.UUID) (*domain.Shift, error) {
 	return &domain.Shift{ID: uuid.New(), UserID: a.ID, StartedAt: time.Now()}, nil
 }
-func (s *stubBills) EndShift(ctx context.Context, a domain.Actor, t uuid.UUID) (*domain.Shift, error) {
+func (s *stubBills) EndShift(ctx context.Context, a domain.Actor, t uuid.UUID, close domain.ShiftClose) (*domain.Shift, error) {
+	s.mu.Lock()
+	s.lastClose = close
+	s.mu.Unlock()
 	if s.err != nil {
 		return nil, s.err
 	}
-	return &domain.Shift{ID: uuid.New(), UserID: a.ID}, nil
+	return &domain.Shift{ID: uuid.New(), UserID: a.ID, CountedCash: close.CountedCash, CloseNote: close.Note}, nil
+}
+func (s *stubBills) ListClosed(ctx context.Context, actor domain.Actor, tenantID uuid.UUID, from, to time.Time) ([]domain.Bill, error) {
+	_, err := s.call("list-closed:" + from.Format("2006-01-02") + ".." + to.Format("2006-01-02") + ":" + string(actor.Role))
+	return []domain.Bill{}, err
+}
+func (s *stubBills) MarkNotReceived(ctx context.Context, a domain.Actor, t, b uuid.UUID, note string) (*domain.Bill, error) {
+	return s.call("not-received:" + note)
 }
 
 const billsJWT = "test-jwt-secret-key-32-chars-bills"

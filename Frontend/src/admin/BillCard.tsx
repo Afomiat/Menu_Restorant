@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import type { Bill, Colleague, PaymentMethod, StaffRole } from '../types';
-import { collectBill, confirmBill, fetchColleagues, handoverBill, moveBill } from '../services/billService';
+import { collectBill, confirmBill, fetchColleagues, handoverBill, markBillNotReceived, moveBill } from '../services/billService';
 import { markWalkout } from '../services/problemService';
 import { formatPrice } from '../utils/currency';
 import { formatBoardShortDate, formatBoardTimeOfDay, tableShortCode } from '../utils/table';
+import { minutesSince } from '../utils/cash';
 import { t } from '../i18n/en';
 import { BusyButton } from './Loading';
 import Select from './Select';
-import { AlertTriangle, BellRing, CheckCircle2, Clock, MoreHorizontal, User, UtensilsCrossed } from 'lucide-react';
+import { AlertTriangle, BellRing, CheckCircle2, Clock, Copy, MoreHorizontal, User, UtensilsCrossed } from 'lucide-react';
 
 interface BillCardProps {
   bill: Bill;
@@ -26,14 +27,29 @@ interface BillCardProps {
   inset?: boolean;
   /** Highlights the card when jumped to from Alerts. */
   focused?: boolean;
+  /** An earlier day's bill: shown for reference, with no actions. */
+  readOnly?: boolean;
+  /** Minutes after which collected money waiting for the cashier is shown as late. */
+  confirmWarnMinutes?: number;
 }
 
-type Panel = 'none' | 'collect' | 'move' | 'handover' | 'walkout';
+type Panel = 'none' | 'collect' | 'move' | 'handover' | 'walkout' | 'notReceived';
 
 const METHODS: PaymentMethod[] = ['cash', 'telebirr', 'cbe_birr_bank'];
 
 /** One bill with what was paid and what is owed, and the actions the signed-in role may take. */
-export default function BillCard({ bill, role, currency = 'ETB', onChanged, showTable = true, tableSuggestions = [], inset = false, focused = false }: BillCardProps) {
+export default function BillCard({
+  bill,
+  role,
+  currency = 'ETB',
+  onChanged,
+  showTable = true,
+  tableSuggestions = [],
+  inset = false,
+  focused = false,
+  readOnly = false,
+  confirmWarnMinutes = 15,
+}: BillCardProps) {
   const [showMore, setShowMore] = useState(false);
   const [panel, setPanel] = useState<Panel>('none');
   const [amount, setAmount] = useState(String(bill.amount_owed));
@@ -46,11 +62,24 @@ export default function BillCard({ bill, role, currency = 'ETB', onChanged, show
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const busy = busyAction !== null;
   const [error, setError] = useState<string | null>(null);
+  const [notReceivedNote, setNotReceivedNote] = useState('');
+  const [showDishes, setShowDishes] = useState(false);
+  const [copiedRef, setCopiedRef] = useState<string | null>(null);
 
-  const serves = role === 'waiter';
+  const serves = !readOnly && role === 'waiter';
   // The manager confirms when no cashier is on shift, and can flag a walkout the waiter missed
-  const confirms = role === 'cashier' || role === 'manager';
-  const marksWalkout = serves || role === 'manager';
+  const confirms = !readOnly && (role === 'cashier' || role === 'manager');
+  const marksWalkout = !readOnly && (serves || role === 'manager');
+  const dishes = bill.items ?? [];
+  // Collected money waiting for the cashier: how long it has waited
+  const waitedMinutes = bill.status === 'collected' ? minutesSince(bill.collected_at, Date.now()) : null;
+
+  const copyReference = (reference: string) => {
+    navigator.clipboard
+      ?.writeText(reference)
+      .then(() => setCopiedRef(reference))
+      .catch(() => setCopiedRef(null));
+  };
   const takesOrders = bill.status === 'open' || bill.status === 'bill_requested';
   const money = (v: number) => formatPrice(v, currency);
   const moveOptions = tableSuggestions.filter((name) => name !== bill.table_number);
@@ -127,6 +156,37 @@ export default function BillCard({ bill, role, currency = 'ETB', onChanged, show
           <BusyButton type="submit" className={inset ? 'admin-save-pill-btn' : 'kb-btn kb-btn-teal kb-btn-full'} busy={busyAction === 'save'} disabled={busy}>
             {t.bills.save}
           </BusyButton>
+        </form>
+      )}
+
+      {panel === 'notReceived' && (
+        <form
+          aria-label={t.bills.notReceived}
+          style={{ display: 'grid', gap: '8px' }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(() => markBillNotReceived(bill.id, notReceivedNote.trim()), 'notReceived');
+          }}
+        >
+          <label className="admin-input-label">
+            {t.bills.notReceivedHint}
+            <textarea
+              className="admin-input-control"
+              rows={2}
+              maxLength={300}
+              placeholder={t.bills.notReceivedPlaceholder}
+              value={notReceivedNote}
+              onChange={(e) => setNotReceivedNote(e.target.value)}
+            />
+          </label>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <BusyButton type="submit" className="kb-btn kb-btn-secondary kb-btn-danger" busy={busyAction === 'notReceived'} disabled={busy || !notReceivedNote.trim()}>
+              {t.bills.notReceivedSend}
+            </BusyButton>
+            <button type="button" className="kb-btn kb-btn-secondary" onClick={() => setPanel('none')}>
+              {t.bills.cancel}
+            </button>
+          </div>
         </form>
       )}
 
@@ -227,6 +287,11 @@ export default function BillCard({ bill, role, currency = 'ETB', onChanged, show
             {t.bills.confirm}
           </BusyButton>
         )}
+        {confirms && bill.status === 'collected' && !bill.not_received_at && (
+          <button type="button" className="kb-btn kb-btn-secondary kb-btn-danger" disabled={busy} onClick={() => openPanel('notReceived')}>
+            {t.bills.notReceived}
+          </button>
+        )}
         {serves && takesOrders && (
           <button type="button" className="kb-btn kb-btn-secondary" disabled={busy} onClick={() => openPanel('move')}>
             {t.bills.move}
@@ -272,7 +337,18 @@ export default function BillCard({ bill, role, currency = 'ETB', onChanged, show
         <div className="kb-card-meta">
           <span>{hasDate ? formatBoardShortDate(parsedMs) : 'Today'}</span>
           <span>{hasDate ? formatBoardTimeOfDay(parsedMs) : '—'}</span>
+          {waitedMinutes !== null && (
+            <span className={`bill-waiting ${waitedMinutes >= confirmWarnMinutes ? 'is-late' : ''}`} data-testid="bill-waiting">
+              {t.bills.waitingFor(waitedMinutes)}
+            </span>
+          )}
         </div>
+
+        {bill.not_received_at && (
+          <p className="bill-flag" role="note">
+            {t.bills.notReceivedFlag(bill.not_received_by_name || '', bill.not_received_note || '')}
+          </p>
+        )}
 
         <div className="kb-card-waiter-row">
           <span className="kb-time-label">Waiter</span>
@@ -317,9 +393,38 @@ export default function BillCard({ bill, role, currency = 'ETB', onChanged, show
                   <li key={p.id}>
                     <span className={`bill-method bill-method-${p.method}`}>{t.bills.methods[p.method]}</span>
                     <strong>{money(p.amount)}</strong>
+                    {p.reference && (
+                      <span className="bill-ref">
+                        {t.bills.referenceLabel(p.reference)}
+                        <button type="button" className="bill-link-btn" aria-label={`${t.bills.copyReference} ${p.reference}`} onClick={() => copyReference(p.reference)}>
+                          <Copy size={12} /> {copiedRef === p.reference ? t.bills.copied : t.bills.copyReference}
+                        </button>
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>
+            )}
+
+            {dishes.length > 0 && (
+              <>
+                <button type="button" className="bill-link-btn" aria-expanded={showDishes} onClick={() => setShowDishes((v) => !v)}>
+                  {showDishes ? t.bills.hideDishes : t.bills.dishes(dishes.length)}
+                </button>
+                {showDishes && (
+                  <ul className="bill-dishes" aria-label={t.bills.dishes(dishes.length)}>
+                    {dishes.map((d, i) => (
+                      <li key={`${d.name}-${i}`} className={d.removed ? 'is-removed' : ''}>
+                        <span>
+                          {d.quantity} × {d.name}
+                          {d.removed && ` (${t.bills.removed})`}
+                        </span>
+                        <span>{money(d.quantity * d.unit_price)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
             )}
 
             {(hasAnyAction || panel !== 'none' || error) && (

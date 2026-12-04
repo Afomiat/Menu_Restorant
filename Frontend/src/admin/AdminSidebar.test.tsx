@@ -60,6 +60,39 @@ describe('AdminSidebar by role', () => {
     expect(navItems()).toEqual(['Sign Out']);
   });
 
+  it('shows a Pro cashier Dashboard, Bills, History and Reports, and opens each page', () => {
+    const onSelectView = vi.fn();
+    render(<AdminSidebar meta={{ ...baseMeta, plan: 'pro' }} slug="aura" role="cashier" onSelectView={onSelectView} onLogout={vi.fn()} activeView="history" />);
+
+    expect(navItems()).toEqual(['Dashboard', 'Bills', 'History', 'Reports', 'Sign Out']);
+    expect(document.querySelector('.admin-nav-item.active')?.textContent).toBe('History');
+    // Grouped like the manager's sidebar
+    expect(screen.getByRole('button', { name: 'Overview' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Insights' })).toBeTruthy();
+    // No menu tools for the cashier
+    expect(screen.queryByText('Menu Status: Live')).toBeNull();
+
+    for (const [label, view] of [['Dashboard', 'menu'], ['Bills', 'bills'], ['History', 'history'], ['Reports', 'reports']] as const) {
+      fireEvent.click(screen.getByText(label));
+      expect(onSelectView).toHaveBeenLastCalledWith(view);
+    }
+  });
+
+  it('shows a cashier only Sign out below Pro', () => {
+    render(<AdminSidebar meta={{ ...baseMeta, plan: 'plus' }} slug="aura" role="cashier" onSelectView={vi.fn()} onLogout={vi.fn()} />);
+    expect(navItems()).toEqual(['Sign Out']);
+  });
+
+  it('shows on Bills how many bills wait for the cashier', () => {
+    render(<AdminSidebar meta={{ ...baseMeta, plan: 'pro' }} slug="aura" role="cashier" onSelectView={vi.fn()} billsCount={4} />);
+    const badge = screen.getByTestId('bills-count');
+    expect(badge.textContent).toBe('4');
+    expect(badge.getAttribute('aria-label')).toBe('4 waiting for you to confirm');
+    cleanup();
+    render(<AdminSidebar meta={{ ...baseMeta, plan: 'pro' }} slug="aura" role="cashier" onSelectView={vi.fn()} billsCount={0} />);
+    expect(screen.queryByTestId('bills-count')).toBeNull();
+  });
+
   it('shows how many decisions wait on Alerts', () => {
     render(<AdminSidebar meta={{ ...baseMeta, plan: 'pro' }} slug="aura" role="manager" onSelectView={vi.fn()} alertsCount={3} />);
     expect(screen.getByTestId('alerts-count').textContent).toBe('3');

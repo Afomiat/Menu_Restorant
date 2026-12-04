@@ -116,6 +116,8 @@ type Walkout struct {
 type Decisions struct {
 	Problems []Problem `json:"problems"`
 	Walkouts []Walkout `json:"walkouts"`
+	// Collected bills a cashier reported as not received, until the money is confirmed
+	NotReceived []Bill `json:"not_received"`
 }
 
 type ProblemFilter struct {

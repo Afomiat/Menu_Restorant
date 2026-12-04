@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { UtensilsCrossed, Sparkles, ChefHat, X, QrCode, LogOut, Settings, Users, Receipt, AlertTriangle, TrendingUp, ChevronDown } from 'lucide-react';
+import { UtensilsCrossed, Sparkles, ChefHat, X, QrCode, LogOut, Settings, Users, Receipt, AlertTriangle, TrendingUp, ChevronDown, LayoutDashboard, History, BarChart3 } from 'lucide-react';
 import type { RestaurantMeta, StaffRole } from '../types';
 import { hasPlan } from '../utils/plan';
 import { canManage, canUseKitchen, canViewFinance } from '../utils/roles';
@@ -16,6 +16,8 @@ interface AdminSidebarProps {
   activeOrdersCount?: number;
   /** Problems and walkouts waiting for the manager's decision (Pro). */
   alertsCount?: number;
+  /** Cashier (Pro): bills collected by waiters that wait for the cashier's confirmation. */
+  billsCount?: number;
   onOpenKitchen?: () => void;
   onOpenTables?: () => void;
   onOpenSettings?: () => void;
@@ -36,6 +38,7 @@ export default function AdminSidebar({
   onSelectView,
   activeOrdersCount = 0,
   alertsCount = 0,
+  billsCount = 0,
   onOpenKitchen,
   onOpenTables,
   onOpenSettings,
@@ -48,6 +51,11 @@ export default function AdminSidebar({
   const isManager = canManage(role);
   const isFinance = canViewFinance(role);
   const showKitchen = canUseKitchen(role);
+  const isCashierPro = role === 'cashier' && Boolean(onSelectView) && Boolean(meta?.plan && hasPlan(meta.plan, 'pro'));
+  const go = (view: AdminView) => {
+    onSelectView?.(view);
+    onCloseMobile?.();
+  };
   const [closed, setClosed] = useState<string[]>(readClosedGroups);
   const toggleGroup = (id: string) =>
     setClosed((prev) => {
@@ -200,6 +208,39 @@ export default function AdminSidebar({
             )}
 
             </NavGroup>
+            )}
+
+            {isCashierPro && (
+              <NavGroup id="cashier-overview" label={t.cashierNav.overview} closed={closed} onToggle={toggleGroup} badge={billsCount}>
+                <button type="button" className={`admin-nav-item ${activeView === 'menu' ? 'active' : ''}`} onClick={() => go('menu')}>
+                  <LayoutDashboard size={18} />
+                  <span>{t.cashierNav.dashboard}</span>
+                </button>
+                <button type="button" className={`admin-nav-item ${activeView === 'bills' ? 'active' : ''}`} onClick={() => go('bills')}>
+                  <Receipt size={18} />
+                  <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                    <span>{t.cashierNav.bills}</span>
+                    {billsCount > 0 && (
+                      <span data-testid="bills-count" aria-label={t.cashierNav.waitingBadge(billsCount)} className="admin-nav-count-badge">
+                        {billsCount}
+                      </span>
+                    )}
+                  </span>
+                </button>
+                <button type="button" className={`admin-nav-item ${activeView === 'history' ? 'active' : ''}`} onClick={() => go('history')}>
+                  <History size={18} />
+                  <span>{t.cashierNav.history}</span>
+                </button>
+              </NavGroup>
+            )}
+
+            {isCashierPro && (
+              <NavGroup id="cashier-insights" label={t.cashierNav.insights} closed={closed} onToggle={toggleGroup}>
+                <button type="button" className={`admin-nav-item ${activeView === 'reports' ? 'active' : ''}`} onClick={() => go('reports')}>
+                  <BarChart3 size={18} />
+                  <span>{t.cashierNav.reports}</span>
+                </button>
+              </NavGroup>
             )}
 
             {isFinance && onSelectView && meta?.plan && hasPlan(meta.plan, 'pro') && (

@@ -94,9 +94,9 @@ vi.mock('../services/staffService', () => ({
   updateStaff: vi.fn(),
 }));
 
-const fetchBills = vi.fn(async () => [] as unknown[]);
+const fetchBills = vi.fn(async (_range?: { from: string; to: string }) => [] as unknown[]);
 vi.mock('../services/billService', () => ({
-  fetchBills: () => fetchBills(),
+  fetchBills: (range?: { from: string; to: string }) => fetchBills(range),
   fetchMyShift: vi.fn(async () => null),
   startShift: vi.fn(),
   endShift: vi.fn(),
@@ -144,6 +144,8 @@ beforeEach(() => {
   fetchStaff.mockClear();
   fetchBills.mockReset().mockResolvedValue([]);
   problemSvc.fetchDecisions.mockReset();
+  // The cashier's shift panel asks for its report as soon as it opens
+  problemSvc.fetchMyShiftReport.mockReset().mockRejectedValue(new Error('no shift yet'));
   updateOrderStatus.mockClear();
   fetchMyTables.mockReset().mockResolvedValue([]);
   fetchAdminMenu.mockReset().mockImplementation(async () => ({ meta: metaByPlan[currentPlan], categories: NO_CATEGORIES, items: NO_ITEMS }));
@@ -300,8 +302,9 @@ describe('AdminDashboardPage screens by role', () => {
     expect(screen.getByText('Signed in as Cashier')).toBeTruthy();
   });
 
-  it('gives waiters and cashiers no sidebar, only their own Sign out', () => {
-    for (const role of ['waiter', 'cashier'] as const) {
+  it('gives waiters (and cashiers below Pro) no sidebar, only their own Sign out', () => {
+    for (const [role, plan] of [['waiter', 'pro'], ['cashier', 'plus']] as const) {
+      currentPlan = plan;
       signedInAs(role, 'Liya');
       renderDashboard();
       // Their sidebar would hold nothing but Sign out, so it is left out (and so is its menu button on phones)
@@ -452,13 +455,77 @@ describe('AdminDashboardPage Pro screens', () => {
 });
 
 describe('AdminDashboardPage bills (Pro)', () => {
-  it('gives a cashier the Bills screen with the shift bar', async () => {
+  it('gives a Pro cashier the manager-style sidebar, opening on the Dashboard', async () => {
     signedInAs('cashier', 'Liya');
     renderDashboard();
 
-    expect(await screen.findByRole('region', { name: 'Today at a glance' })).toBeTruthy();
-    expect(screen.getByTestId('shift-status')).toBeTruthy();
+    const nav = Array.from(document.querySelectorAll('.admin-sidebar .admin-nav-item')).map((el) => el.textContent?.trim());
+    expect(nav).toEqual(['Dashboard', 'Bills', 'History', 'Reports', 'Sign Out']);
+    expect(screen.getByRole('button', { name: 'Open navigation menu' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeTruthy();
+    expect(await screen.findByTestId('kpi-open-tables')).toBeTruthy();
+    // The bill board is on the Bills page; cashiers have no shift
+    expect(screen.queryByRole('region', { name: 'Today at a glance' })).toBeNull();
+    expect(screen.queryByTestId('shift-status')).toBeNull();
     expect(fetchAdminActiveOrders).not.toHaveBeenCalled();
+    // The manager's menu tools stay out of the cashier's dashboard
+    expect(screen.queryByText('Categories')).toBeNull();
+  });
+
+  it('moves a cashier between Bills, History and Reports, keeping the page in the address', async () => {
+    signedInAs('cashier', 'Liya');
+    renderDashboard();
+    const open = (label: string) => fireEvent.click(document.querySelector(`.admin-sidebar`)!.querySelectorAll('.admin-nav-item')[['Dashboard', 'Bills', 'History', 'Reports'].indexOf(label)]);
+
+    open('Bills');
+    expect(screen.getByRole('heading', { level: 1, name: 'Bills' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Today at a glance' })).toBeTruthy();
+    // Cashiers do not work in shifts: no shift bar on the board
+    expect(screen.queryByTestId('shift-status')).toBeNull();
+    expect(screen.queryByText('Start shift')).toBeNull();
+    // Today's board only: the earlier days live on History
+    expect(screen.queryByRole('group', { name: 'Earlier day' })).toBeNull();
+
+    open('History');
+    expect(screen.getByRole('heading', { level: 1, name: 'History' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /Filter/ })).toBeTruthy();
+    // Opens on yesterday's closed bills
+    await waitFor(() => expect(fetchBills).toHaveBeenCalledWith({ from: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), to: expect.any(String) }));
+
+    open('Reports');
+    expect(screen.getByRole('heading', { level: 1, name: 'Reports' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Reports' })).toBeTruthy();
+    expect(document.querySelector('.admin-nav-item.active')?.textContent).toBe('Reports');
+  });
+
+  it('reopens the cashier page from the address, and sends unknown or manager pages to the Dashboard', () => {
+    signedInAs('cashier', 'Liya');
+    renderDashboard('/bistro/admin?view=history');
+    expect(screen.getByRole('heading', { level: 1, name: 'History' })).toBeTruthy();
+    cleanup();
+
+    for (const view of ['staff', 'kitchen', 'settings', 'nonsense']) {
+      signedInAs('cashier', 'Liya');
+      renderDashboard(`/bistro/admin?view=${view}`);
+      expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('shows on the cashier sidebar how many bills wait for confirmation', async () => {
+    fetchBills.mockResolvedValue([
+      { id: 'b1', table_number: '1', status: 'collected', payments: [] },
+      { id: 'b2', table_number: '2', status: 'collected', payments: [] },
+      { id: 'b3', table_number: '3', status: 'open', payments: [] },
+    ]);
+    signedInAs('cashier', 'Liya');
+    renderDashboard();
+
+    expect((await screen.findByTestId('bills-count')).textContent).toBe('2');
+    // The same bills fill the Dashboard's cards
+    expect(screen.getByTestId('kpi-open-tables').textContent).toBe('3');
+    fireEvent.click(screen.getByRole('button', { name: /more/ }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Bills' })).toBeTruthy();
   });
 
   it('keeps a Plus cashier on the home screen', () => {
@@ -568,6 +635,21 @@ describe('AdminDashboardPage problems and reports (Pro)', () => {
     const alerts = screen.getAllByRole('alert');
     fireEvent.click(within(alerts[0]).getByLabelText('Dismiss'));
     expect(screen.getAllByRole('alert')).toHaveLength(alerts.length - 1);
+  });
+
+  it('counts and shows money a cashier did not receive', async () => {
+    problemSvc.fetchDecisions.mockResolvedValue({
+      problems: [],
+      walkouts: [],
+      not_received: [{ id: 'nr1', table_number: '6', status: 'collected' }],
+    });
+    signedInAs('manager');
+    renderDashboard();
+
+    await waitFor(() =>
+      expect(screen.getAllByRole('alert').some((a) => a.textContent?.includes('Table 6: the cashier did not receive the money'))).toBe(true)
+    );
+    expect(screen.getByTestId('alerts-count').textContent).toBe('1');
   });
 
   it('animates and auto-dismisses notification cards after 6 seconds', () => {

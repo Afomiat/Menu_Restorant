@@ -39,6 +39,9 @@ import ProKitchenBoard from './ProKitchenBoard';
 import WaiterTablesScreen, { type ReadyAlert } from './WaiterTablesScreen';
 import { isBillAlertResolved } from '../utils/orderBoards';
 import BillsScreen from './BillsScreen';
+import CashierDashboard from './CashierDashboard';
+import BillHistoryScreen from './BillHistoryScreen';
+import CashierReports from './CashierReports';
 import DecisionsScreen from './DecisionsScreen';
 import { fetchDecisions } from '../services/problemService';
 import { fetchBills } from '../services/billService';
@@ -269,12 +272,19 @@ export default function AdminDashboardPage() {
   }, [initialMeta, initialCategories, initialItems, adminToken, isManager]);
   const isFinance = canViewFinance(staffRole);
   const isFinanceRole = staffRole === 'finance';
-  // Waiters and cashiers (and finance staff without Pro) have no pages to switch between,
+  // A Pro cashier has Dashboard, Bills, History and Reports in the sidebar, like the manager
+  const isCashierPro = staffRole === 'cashier' && hasPlan(planFromBackend, 'pro');
+  // Waiters (and cashiers and finance staff without Pro) have no pages to switch between,
   // so they get no sidebar: their screen has its own Sign out button
-  const hasSidebar = isManager || canUseKitchen(staffRole) || (isFinance && hasPlan(planFromBackend, 'pro'));
+  const hasSidebar = isManager || canUseKitchen(staffRole) || isCashierPro || (isFinance && hasPlan(planFromBackend, 'pro'));
   const viewToShow: AdminView =
     staffRole === 'chef'
       ? 'kitchen'
+      : isCashierPro
+      ? // Any other page in the address (a manager's link, an old bookmark) opens the cashier's Dashboard
+        activeView === 'bills' || activeView === 'history' || activeView === 'reports'
+        ? activeView
+        : 'menu'
       : isFinanceRole
       ? activeView === 'reports'
         ? 'reports'
@@ -284,7 +294,15 @@ export default function AdminDashboardPage() {
   // Pro screens: the kitchen board, the waiter's tables, bells and alerts
   const isPro = hasPlan(planFromBackend, 'pro');
   const topbarTitle =
-    viewToShow === 'kitchen'
+    isCashierPro
+      ? viewToShow === 'bills'
+        ? t.bills.title
+        : viewToShow === 'history'
+        ? t.cashierNav.history
+        : viewToShow === 'reports'
+        ? t.cashierReports.title
+        : t.cashierNav.dashboard
+      : viewToShow === 'kitchen'
       ? isPro
         ? t.kitchen.title
         : 'Live Kitchen Dispatch'
@@ -317,9 +335,40 @@ export default function AdminDashboardPage() {
   const [ordersChanged, setOrdersChanged] = useState(0);
   const markOrdersChanged = () => setOrdersChanged((n) => n + 1);
 
+  // Cashier (Pro): bills collected by waiters that wait for confirmation, shown on the sidebar's Bills
+  // Today's bills also fill the cashier's Dashboard
+  const [cashierBills, setCashierBills] = useState<Bill[] | null>(null);
+  const cashierWaitingCount = cashierBills ? cashierBills.filter((b) => b.status === 'collected').length : null;
+  const handleCashierBillsLoaded = useCallback(
+    (bills: Bill[]) => {
+      dropResolvedBillAlerts(bills);
+      setCashierBills(bills);
+    },
+    [dropResolvedBillAlerts]
+  );
+  useEffect(() => {
+    if (!adminToken || staffRole !== 'cashier' || !isPro) return;
+    let cancelled = false;
+    const load = () =>
+      fetchBills()
+        .then((bills) => !cancelled && handleCashierBillsLoaded(bills))
+        .catch(() => {
+          // The badge just stays as it was; the Bills page shows the error
+        });
+    load();
+    const id = setInterval(load, 30_000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [adminToken, staffRole, isPro, ordersChanged, handleCashierBillsLoaded]);
+
   // How many problems and walkouts wait for the manager, shown on the sidebar's Alerts
   const [decisionsCount, setDecisionsCount] = useState(0);
-  const updateDecisionsCount = useCallback((d: Decisions) => setDecisionsCount(d.problems.length + d.walkouts.length), []);
+  const updateDecisionsCount = useCallback(
+    (d: Decisions) => setDecisionsCount(d.problems.length + d.walkouts.length + (d.not_received?.length ?? 0)),
+    []
+  );
   useEffect(() => {
     if (!adminToken || !isManager || !isPro) return;
     let cancelled = false;
@@ -334,6 +383,9 @@ export default function AdminDashboardPage() {
         }
         for (const w of d.walkouts || []) {
           seeded.push({ key: `walkout:marked:${w.bill_id || w.table_number}`, event: 'walkout:marked', tableNumber: w.table_number, billId: w.bill_id });
+        }
+        for (const b of d.not_received || []) {
+          seeded.push({ key: `bill:not_received:${b.id}`, event: 'bill:not_received', tableNumber: b.table_number, billId: b.id });
         }
       }
       if (billsRes.status === 'fulfilled' && Array.isArray(billsRes.value)) {
@@ -1012,6 +1064,7 @@ export default function AdminDashboardPage() {
         role={staffRole}
         fullName={staffUser?.full_name}
         alertsCount={decisionsCount}
+        billsCount={cashierWaitingCount ?? 0}
       />
       )}
 
@@ -1085,15 +1138,25 @@ export default function AdminDashboardPage() {
             </div>
           </div>
         )}
-        {staffRole === 'cashier' && isPro ? (
+        {isCashierPro && viewToShow === 'bills' ? (
           <BillsScreen
+            hideHeader
+            dayMode="today"
             role={staffRole}
             currency={meta.currency || 'ETB'}
             refreshSignal={ordersChanged}
-            showShift
-            fullName={staffUser?.full_name}
-            onLogout={handleLogout}
-            onBillsLoaded={dropResolvedBillAlerts}
+            onBillsLoaded={handleCashierBillsLoaded}
+            focusBillTarget={focusedBillTarget}
+          />
+        ) : isCashierPro && viewToShow === 'history' ? (
+          <BillHistoryScreen currency={meta.currency || 'ETB'} />
+        ) : isCashierPro && viewToShow === 'reports' ? (
+          <CashierReports hideTitle currency={meta.currency || 'ETB'} />
+        ) : isCashierPro ? (
+          <CashierDashboard
+            currency={meta.currency || 'ETB'}
+            bills={cashierBills}
+            onOpenBills={() => setActiveView('bills')}
           />
         ) : isManager && viewToShow === 'staff' ? (
           <AdminStaffModal

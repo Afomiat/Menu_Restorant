@@ -4,6 +4,7 @@ import type { Bill, BillStatus, StaffRole } from '../types';
 import { fetchBills } from '../services/billService';
 import BillCard from './BillCard';
 import ShiftBar from './ShiftBar';
+import { todayInEthiopia } from '../utils/kitchenTimer';
 import { billsSignature } from '../utils/orderBoards';
 import { BoardDatePill } from './AdminPageShell';
 import PushButton from './PushButton';
@@ -15,7 +16,7 @@ interface BillsScreenProps {
   currency?: string;
   /** Changes when a bill or order changes, so the screen reloads. */
   refreshSignal: number;
-  /** Cashiers work in shifts; managers do not need the shift bar. */
+  /** Shows the shift bar (start and end of a waiter's shift). */
   showShift?: boolean;
   /** The cashier's name and Sign out, shown in the header like the waiter's screen. */
   fullName?: string;
@@ -26,6 +27,11 @@ interface BillsScreenProps {
   focusBillTarget?: { billId: string; seq: number } | null;
   /** Omit the inner header when the dashboard top bar already shows the title and date. */
   hideHeader?: boolean;
+  /**
+   * 'switch' (default): today's board with an Earlier day picker (the manager's Bills).
+   * 'today': only today's live board (the cashier's Bills page; History is its own screen).
+   */
+  dayMode?: 'switch' | 'today';
 }
 
 type BillFilter = 'all' | BillStatus;
@@ -39,32 +45,38 @@ const BILL_ORDER: Record<BillStatus, number> = {
 };
 
 /** Cashiers and managers (Pro): Kitchen-style board showing bills to confirm, open bills, and closed bills. */
-export default function BillsScreen({ role, currency, refreshSignal, showShift = false, fullName, onLogout, onBillsLoaded, focusBillTarget, hideHeader = false }: BillsScreenProps) {
+export default function BillsScreen({ role, currency, refreshSignal, showShift = false, fullName, onLogout, onBillsLoaded, focusBillTarget, hideHeader = false, dayMode = 'switch' }: BillsScreenProps) {
   const [bills, setBills] = useState<Bill[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<BillFilter>('all');
   const [search, setSearch] = useState('');
   const [focusedBillId, setFocusedBillId] = useState<string | null>(null);
+  const yesterday = todayInEthiopia(new Date(Date.now() - 24 * 60 * 60 * 1000));
+  // null is today's live board; a date (YYYY-MM-DD) shows that earlier day's closed bills, read only
+  const [day, setDay] = useState<string | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
-    fetchBills()
+    fetchBills(day ? { from: day, to: day } : undefined)
       .then((data) => {
         setBills(data);
         setError(null);
-        onBillsLoaded?.(data);
+        // Old days' lists must not clear today's bill alerts
+        if (!day) onBillsLoaded?.(data);
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Failed to load bills'));
-  }, [onBillsLoaded]);
+  }, [onBillsLoaded, day]);
 
   useEffect(() => {
     load();
   }, [load, refreshSignal]);
 
+  // Only today's board changes on its own
   useEffect(() => {
+    if (day) return;
     const id = setInterval(load, 30_000);
     return () => clearInterval(id);
-  }, [load]);
+  }, [load, day]);
 
   const all = useMemo(() => {
     const list = bills ? [...bills] : [];
@@ -137,6 +149,37 @@ export default function BillsScreen({ role, currency, refreshSignal, showShift =
       )}
 
       {showShift && <ShiftBar role={role} currency={currency} refreshSignal={billsSignature(all)} />}
+
+      {dayMode === 'switch' && (
+      <div className="bills-day-picker" role="group" aria-label={t.bills.earlierDay}>
+        <button
+          type="button"
+          className={`kb-tab ${day ? '' : 'is-active'}`}
+          aria-pressed={!day}
+          onClick={() => {
+            setBills(null);
+            setDay(null);
+          }}
+        >
+          {t.bills.today}
+        </button>
+        <label className="bills-day-label">
+          <span>{t.bills.earlierDay}</span>
+          <input
+            type="date"
+            className="admin-input-control"
+            max={yesterday}
+            value={day ?? ''}
+            onChange={(e) => {
+              setBills(null);
+              setFilter('all');
+              setDay(e.target.value || null);
+            }}
+          />
+        </label>
+      </div>
+      )}
+      {day && dayMode === 'switch' && <p className="rpt-subtitle">{t.bills.earlierDayNote(day)}</p>}
       <PushButton />
       {error && <p role="status" style={{ color: '#dc2626', fontSize: '14px', margin: 0 }}>{error}</p>}
 
@@ -232,7 +275,7 @@ export default function BillsScreen({ role, currency, refreshSignal, showShift =
           ) : (
             <div className="kb-grid" ref={gridRef}>
               {visibleBills.map((bill) => (
-                <BillCard key={bill.id} bill={bill} role={role} currency={currency} onChanged={load} focused={focusedBillId === bill.id} />
+                <BillCard key={bill.id} bill={bill} role={role} currency={currency} onChanged={load} focused={focusedBillId === bill.id} readOnly={Boolean(day)} />
               ))}
             </div>
           )}

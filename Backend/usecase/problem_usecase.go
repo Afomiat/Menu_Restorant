@@ -194,7 +194,18 @@ func (u *problemUsecase) Pending(ctx context.Context, tenantID uuid.UUID) (*doma
 	if err != nil {
 		return nil, err
 	}
-	return &domain.Decisions{Problems: problems, Walkouts: walkouts}, nil
+	// Active bills are always listed; only the ones a cashier flagged still need the manager
+	active, err := u.billRepo.List(ctx, tenantID, domain.BillFilter{Since: time.Now()})
+	if err != nil {
+		return nil, err
+	}
+	notReceived := []domain.Bill{}
+	for _, b := range active {
+		if b.Status == domain.BillCollected && b.NotReceivedAt != nil {
+			notReceived = append(notReceived, b)
+		}
+	}
+	return &domain.Decisions{Problems: problems, Walkouts: walkouts, NotReceived: notReceived}, nil
 }
 
 func (u *problemUsecase) waiterOwns(ctx context.Context, actor domain.Actor, tenantID uuid.UUID, billID *uuid.UUID) error {

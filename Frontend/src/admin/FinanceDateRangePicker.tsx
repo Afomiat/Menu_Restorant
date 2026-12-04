@@ -12,6 +12,8 @@ export type Preset = 'today' | 'last7' | 'week' | 'month';
 interface FinanceDateRangePickerProps {
   range: DateRange;
   onChange: (range: DateRange) => void;
+  /** The preset the starting range matches; defaults to this month. */
+  initialPreset?: Preset;
 }
 
 const PRESETS: { id: Preset; label: string }[] = [
@@ -31,8 +33,9 @@ function formatShortDate(iso: string, includeYear: boolean): string {
   return includeYear ? `${mon} ${day} ${y}` : `${mon} ${day}`;
 }
 
-export default function FinanceDateRangePicker({ range, onChange }: FinanceDateRangePickerProps) {
-  const [activePreset, setActivePreset] = useState<Preset>('month');
+export default function FinanceDateRangePicker({ range, onChange, initialPreset = 'month' }: FinanceDateRangePickerProps) {
+  // The label matching the page's starting dates (Finance starts on this month, the cashier on the last 7 days)
+  const [activePreset, setActivePreset] = useState<Preset>(initialPreset);
   const [datesOpen, setDatesOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 

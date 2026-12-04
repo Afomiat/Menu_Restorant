@@ -102,7 +102,8 @@ func TestAPI_FinanceRoutes_AuthenticationAndRolePermissions(t *testing.T) {
 		{"", http.StatusUnauthorized},
 		{"waiter", http.StatusForbidden},
 		{"chef", http.StatusForbidden},
-		{"cashier", http.StatusForbidden},
+		// The cashier's Reports page shows the money summary
+		{"cashier", http.StatusOK},
 		{"manager", http.StatusOK},
 		{"finance", http.StatusOK},
 	}
@@ -114,6 +115,31 @@ func TestAPI_FinanceRoutes_AuthenticationAndRolePermissions(t *testing.T) {
 				t.Fatalf("expected status %d for role %q, got %d (body: %v)", tc.want, tc.role, w.Code, res)
 			}
 		})
+	}
+}
+
+// Cashiers get the money charts for their Reports page, but not dish sales or the CSV export
+func TestAPI_FinanceRoutes_CashierGetsMoneyChartsOnly(t *testing.T) {
+	r, tenant := financeRouter(domain.PlanPro, &stubFinance{})
+	query := "?from=2026-11-01&to=2026-11-20"
+	for path, want := range map[string]int{
+		"/api/v1/admin/finance/summary":         http.StatusOK,
+		"/api/v1/admin/finance/trend":           http.StatusOK,
+		"/api/v1/admin/finance/payment-methods": http.StatusOK,
+		"/api/v1/admin/finance/staff":           http.StatusOK,
+		"/api/v1/admin/finance/top-dishes":      http.StatusForbidden,
+		"/api/v1/admin/finance/summary.csv":     http.StatusForbidden,
+	} {
+		w, res := send(r, http.MethodGet, path+query, "cashier", tenant.ID, nil)
+		if w.Code != want {
+			t.Errorf("%s: expected %d for a cashier, got %d (body: %v)", path, want, w.Code, res)
+		}
+	}
+	for _, role := range []string{"waiter", "chef"} {
+		w, _ := send(r, http.MethodGet, "/api/v1/admin/finance/trend"+query, role, tenant.ID, nil)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("a %s must not see the money charts, got %d", role, w.Code)
+		}
 	}
 }
 

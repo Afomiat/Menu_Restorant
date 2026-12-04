@@ -262,6 +262,11 @@ type mockBillRepo struct {
 	bill          *domain.Bill
 	err           error
 	cashiersCount int
+	// cashier tools: waiting bills, cash confirmed in the shift, the open shift, and what EndShift saved
+	waitingCount  int
+	confirmedCash float64
+	openShift     *domain.Shift
+	lastClose     domain.ShiftCloseRecord
 }
 
 func (m *mockBillRepo) ActiveBillForTable(ctx context.Context, tenantID uuid.UUID, table *domain.RestaurantTable) (uuid.UUID, error) {
@@ -316,11 +321,24 @@ func (m *mockBillRepo) MarkReminded(ctx context.Context, due domain.BillDue) err
 	return m.err
 }
 func (m *mockBillRepo) OpenShift(ctx context.Context, userID uuid.UUID) (*domain.Shift, error) {
-	return nil, m.err
+	return m.openShift, m.err
 }
 func (m *mockBillRepo) StartShift(ctx context.Context, tenantID, userID uuid.UUID) (*domain.Shift, error) {
 	return nil, m.err
 }
-func (m *mockBillRepo) EndShift(ctx context.Context, userID uuid.UUID) (*domain.Shift, error) {
+func (m *mockBillRepo) CountWaitingToConfirm(ctx context.Context, tenantID uuid.UUID) (int, error) {
+	return m.waitingCount, m.err
+}
+func (m *mockBillRepo) ConfirmedCash(ctx context.Context, tenantID, cashierID uuid.UUID, from, to time.Time) (float64, error) {
+	return m.confirmedCash, m.err
+}
+func (m *mockBillRepo) MarkNotReceived(ctx context.Context, tenantID, billID, actorID uuid.UUID, note string) (bool, error) {
+	if m.err != nil {
+		return false, m.err
+	}
+	return m.bill != nil && m.bill.Status == domain.BillCollected, nil
+}
+func (m *mockBillRepo) EndShift(ctx context.Context, userID uuid.UUID, record domain.ShiftCloseRecord) (*domain.Shift, error) {
+	m.lastClose = record
 	return nil, m.err
 }

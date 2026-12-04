@@ -28,6 +28,23 @@ func FloatToNumeric(val float64) pgtype.Numeric {
 	return num
 }
 
+// FloatPtrToNumeric stores an optional amount; nil becomes SQL NULL
+func FloatPtrToNumeric(val *float64) pgtype.Numeric {
+	if val == nil {
+		return pgtype.Numeric{}
+	}
+	return FloatToNumeric(*val)
+}
+
+// NumericToFloatPtr reads an optional amount; SQL NULL becomes nil
+func NumericToFloatPtr(n pgtype.Numeric) *float64 {
+	if !n.Valid {
+		return nil
+	}
+	v := NumericToFloat(n)
+	return &v
+}
+
 func NumericToFloat(n pgtype.Numeric) float64 {
 	if !n.Valid {
 		return 0

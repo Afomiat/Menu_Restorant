@@ -13,9 +13,11 @@ const svc = {
   fetchMyShift: vi.fn(),
   startShift: vi.fn(),
   endShift: vi.fn(),
+  markBillNotReceived: vi.fn(),
 };
 vi.mock('../services/billService', () => ({
-  fetchBills: () => svc.fetchBills(),
+  fetchBills: (...a: unknown[]) => svc.fetchBills(...a),
+  markBillNotReceived: (...a: unknown[]) => svc.markBillNotReceived(...a),
   collectBill: (...a: unknown[]) => svc.collectBill(...a),
   confirmBill: (...a: unknown[]) => svc.confirmBill(...a),
   moveBill: (...a: unknown[]) => svc.moveBill(...a),
@@ -213,6 +215,107 @@ describe('BillCard for a manager', () => {
   });
 });
 
+describe('BillCard for the cashier', () => {
+  const collected = (extra: Partial<Bill> = {}) =>
+    bill('b1', 'collected', {
+      amount_paid: 670,
+      amount_owed: 0,
+      payments: [{ id: 'p1', amount: 670, method: 'telebirr', reference: 'TX12345', collected_by: 'w1', collected_by_name: 'Abebe', collected_at: '' }],
+      ...extra,
+    });
+
+  it('lists the dishes on request, with removed ones marked', () => {
+    render(
+      <BillCard
+        bill={collected({ items: [
+          { name: 'Tibs', quantity: 1, unit_price: 450, removed: false },
+          { name: 'Buna', quantity: 2, unit_price: 60, removed: true },
+        ] })}
+        role="cashier"
+        onChanged={vi.fn()}
+      />
+    );
+    expect(screen.queryByText(/Tibs/)).toBeNull();
+    fireEvent.click(screen.getByText('Dishes (2)'));
+
+    const list = screen.getByRole('list', { name: 'Dishes (2)' });
+    expect(within(list).getByText(/1 × Tibs/).closest('li')?.textContent).toContain('450');
+    const buna = within(list).getByText(/2 × Buna/).closest('li') as HTMLElement;
+    expect(buna.className).toContain('is-removed');
+    expect(buna.textContent).toContain('Removed');
+  });
+
+  it('shows how long collected money has waited, orange from the warning time', () => {
+    const tenMinAgo = new Date(Date.now() - 10 * 60_000).toISOString();
+    render(<BillCard bill={collected({ collected_at: tenMinAgo })} role="cashier" onChanged={vi.fn()} />);
+    const waiting = screen.getByTestId('bill-waiting');
+    expect(waiting.textContent).toBe('Waiting 10 min');
+    expect(waiting.className).not.toContain('is-late');
+    cleanup();
+
+    const twentyMinAgo = new Date(Date.now() - 20 * 60_000).toISOString();
+    render(<BillCard bill={collected({ collected_at: twentyMinAgo })} role="cashier" onChanged={vi.fn()} />);
+    expect(screen.getByTestId('bill-waiting').className).toContain('is-late');
+  });
+
+  it('words long waits in hours and days', () => {
+    const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+    for (const [minutesAgo, text] of [[90, 'Waiting 1 h 30 min'], [3150, 'Waiting 2 days'], [1500, 'Waiting 1 day']] as const) {
+      render(<BillCard bill={collected({ collected_at: at(minutesAgo) })} role="cashier" onChanged={vi.fn()} />);
+      expect(screen.getByTestId('bill-waiting').textContent).toBe(text);
+      cleanup();
+    }
+  });
+
+  it('copies a Telebirr reference with one tap', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(<BillCard bill={collected()} role="cashier" onChanged={vi.fn()} />);
+
+    expect(screen.getByText('Ref TX12345')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Copy TX12345'));
+    expect(writeText).toHaveBeenCalledWith('TX12345');
+    expect(await screen.findByText('Copied')).toBeTruthy();
+  });
+
+  it('reports money as not received with a note, which is required', async () => {
+    svc.markBillNotReceived.mockResolvedValue(collected({ not_received_at: 'x', not_received_note: 'only 600 arrived' }));
+    const onChanged = vi.fn();
+    render(<BillCard bill={collected()} role="cashier" onChanged={onChanged} />);
+
+    fireEvent.click(screen.getByText('Not received'));
+    const form = screen.getByRole('form', { name: 'Not received' });
+    const send = within(form).getByRole('button', { name: 'Tell the manager' }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+
+    fireEvent.change(within(form).getByLabelText('What arrived, or what is wrong?'), { target: { value: ' only 600 arrived ' } });
+    fireEvent.click(send);
+    await waitFor(() => expect(svc.markBillNotReceived).toHaveBeenCalledWith('b1', 'only 600 arrived'));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  });
+
+  it('shows who reported a bill as not received, and offers no second report', () => {
+    render(<BillCard bill={collected({ not_received_at: 'x', not_received_note: 'only 600 arrived', not_received_by_name: 'Liya' })} role="manager" onChanged={vi.fn()} />);
+    expect(screen.getByRole('note').textContent).toBe('Reported not received by Liya: only 600 arrived');
+    expect(screen.queryByText('Not received')).toBeNull();
+    expect(screen.getByText('Confirm money received')).toBeTruthy();
+  });
+
+  it('offers no Not received to waiters, or on bills not yet collected', () => {
+    render(<BillCard bill={collected()} role="waiter" onChanged={vi.fn()} />);
+    expect(screen.queryByText('Not received')).toBeNull();
+    cleanup();
+    render(<BillCard bill={bill('b2', 'open')} role="cashier" onChanged={vi.fn()} />);
+    expect(screen.queryByText('Not received')).toBeNull();
+  });
+
+  it('shows an earlier day’s bill without any action', () => {
+    render(<BillCard bill={collected()} role="cashier" onChanged={vi.fn()} readOnly />);
+    expect(screen.queryByText('Confirm money received')).toBeNull();
+    expect(screen.queryByText('Not received')).toBeNull();
+  });
+});
+
 describe('BillsScreen', () => {
   it('shows bills in a Kitchen-style board ordered by urgency and filters by status and search', async () => {
     svc.fetchBills.mockResolvedValue([
@@ -221,7 +324,7 @@ describe('BillsScreen', () => {
       bill('coll1', 'collected', { table_number: '1', amount_owed: 0, amount_paid: 670 }),
       bill('ask1', 'bill_requested', { table_number: '3' }),
     ]);
-    render(<BillsScreen role="cashier" refreshSignal={0} showShift />);
+    render(<BillsScreen role="cashier" refreshSignal={0} />);
 
     const summary = await screen.findByRole('region', { name: 'Today at a glance' });
     expect(summary.textContent).toContain('All4');
@@ -232,7 +335,7 @@ describe('BillsScreen', () => {
 
     const ids = Array.from(document.querySelectorAll('[data-testid^="bill-"]')).map((el) => el.getAttribute('data-testid'));
     expect(ids).toEqual(['bill-coll1', 'bill-ask1', 'bill-open1', 'bill-done1']);
-    expect(screen.getByTestId('shift-status')).toBeTruthy();
+    expect(screen.queryByTestId('shift-status')).toBeNull();
 
     fireEvent.click(within(summary).getByRole('button', { name: /To confirm/ }));
     expect(screen.getByTestId('bill-coll1')).toBeTruthy();
@@ -339,12 +442,65 @@ describe('BillsScreen', () => {
     svc.fetchBills.mockResolvedValue(list);
     const onLogout = vi.fn();
     const onBillsLoaded = vi.fn();
-    render(<BillsScreen role="cashier" refreshSignal={0} showShift fullName="Hana" onLogout={onLogout} onBillsLoaded={onBillsLoaded} />);
+    render(<BillsScreen role="cashier" refreshSignal={0} fullName="Hana" onLogout={onLogout} onBillsLoaded={onBillsLoaded} />);
 
     expect(screen.getByText('Hana')).toBeTruthy();
     fireEvent.click(screen.getByText('Sign out'));
     expect(onLogout).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(onBillsLoaded).toHaveBeenCalledWith(list));
+  });
+});
+
+describe('BillsScreen earlier days and cashier shift', () => {
+  it("shows an earlier day's closed bills, read only, and goes back to today", async () => {
+    svc.fetchBills.mockResolvedValue([bill('c1', 'collected', { amount_paid: 670, amount_owed: 0 })]);
+    const onBillsLoaded = vi.fn();
+    render(<BillsScreen role="cashier" refreshSignal={0} onBillsLoaded={onBillsLoaded} />);
+    expect(await screen.findByText('Confirm money received')).toBeTruthy();
+    expect(svc.fetchBills).toHaveBeenLastCalledWith(undefined);
+
+    const picker = screen.getByRole('group', { name: 'Earlier day' });
+    fireEvent.change(within(picker).getByLabelText('Earlier day'), { target: { value: '2026-12-01' } });
+
+    await waitFor(() => expect(svc.fetchBills).toHaveBeenLastCalledWith({ from: '2026-12-01', to: '2026-12-01' }));
+    expect(await screen.findByText('Bills closed on 2026-12-01. Open bills are on Today.')).toBeTruthy();
+    await screen.findByTestId('bill-c1');
+    expect(screen.queryByText('Confirm money received')).toBeNull();
+    expect(onBillsLoaded).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(picker).getByText('Today'));
+    await waitFor(() => expect(svc.fetchBills).toHaveBeenLastCalledWith(undefined));
+    expect(await screen.findByText('Confirm money received')).toBeTruthy();
+  });
+
+  it('does not let a future or today date be picked as an earlier day', () => {
+    svc.fetchBills.mockResolvedValue([]);
+    render(<BillsScreen role="cashier" refreshSignal={0} />);
+    const input = within(screen.getByRole('group', { name: 'Earlier day' })).getByLabelText('Earlier day') as HTMLInputElement;
+    const today = new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    expect(input.max < today).toBe(true);
+  });
+
+  it("shows only today's live board on the cashier's Bills page", async () => {
+    svc.fetchBills.mockResolvedValue([bill('c1', 'collected', { amount_paid: 670, amount_owed: 0 })]);
+    const onBillsLoaded = vi.fn();
+    render(<BillsScreen role="cashier" refreshSignal={0} dayMode="today" onBillsLoaded={onBillsLoaded} />);
+    expect(await screen.findByText('Confirm money received')).toBeTruthy();
+    expect(svc.fetchBills).toHaveBeenLastCalledWith(undefined);
+    expect(screen.queryByRole('group', { name: 'Earlier day' })).toBeNull();
+    expect(onBillsLoaded).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the shift bar only when asked (waiters), never the old cashier cash-count panel', async () => {
+    svc.fetchBills.mockResolvedValue([]);
+    render(<BillsScreen role="cashier" refreshSignal={0} dayMode="today" />);
+    await screen.findByRole('region', { name: 'Today at a glance' });
+    expect(screen.queryByTestId('shift-status')).toBeNull();
+    cleanup();
+
+    render(<BillsScreen role="waiter" refreshSignal={0} showShift />);
+    await screen.findByTestId('shift-status');
+    expect(screen.queryByRole('region', { name: 'Last shift' })).toBeNull();
   });
 });
 

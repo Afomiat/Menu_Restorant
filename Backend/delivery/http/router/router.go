@@ -212,6 +212,7 @@ func SetupRouter(deps RouterDependencies) *gin.Engine {
 				proRoutes.GET("/bills", middleware.RequireRole(domain.RoleWaiter, domain.RoleCashier, domain.RoleManager), billCtrl.ListBills)
 				proRoutes.POST("/bills/:id/collect", waiterOnly, billCtrl.Collect)
 				proRoutes.POST("/bills/:id/confirm", cashierOrManager, billCtrl.Confirm)
+				proRoutes.POST("/bills/:id/not-received", cashierOrManager, billCtrl.NotReceived)
 				proRoutes.POST("/bills/:id/move", waiterOnly, billCtrl.Move)
 				proRoutes.POST("/bills/:id/handover", waiterOnly, billCtrl.Handover)
 				proRoutes.GET("/colleagues", waiterOnly, staffCtrl.ListColleagues)
@@ -229,15 +230,16 @@ func SetupRouter(deps RouterDependencies) *gin.Engine {
 
 				// Finance Dashboard (Pro plan, Finance or Manager)
 				if financeCtrl != nil {
+					// The cashier's Reports page shows the money charts; dish sales and the CSV stay with finance and managers
+					moneyCharts := middleware.RequireRole(domain.RoleManager, domain.RoleFinance, domain.RoleCashier)
 					financeGroup := proRoutes.Group("/finance")
-					financeGroup.Use(financeOrManager)
 					{
-						financeGroup.GET("/summary", financeCtrl.Summary)
-						financeGroup.GET("/trend", financeCtrl.Trend)
-						financeGroup.GET("/top-dishes", financeCtrl.TopDishes)
-						financeGroup.GET("/payment-methods", financeCtrl.PaymentMethods)
-						financeGroup.GET("/staff", financeCtrl.StaffPerformance)
-						financeGroup.GET("/summary.csv", financeCtrl.ExportCSV)
+						financeGroup.GET("/summary", moneyCharts, financeCtrl.Summary)
+						financeGroup.GET("/trend", moneyCharts, financeCtrl.Trend)
+						financeGroup.GET("/top-dishes", financeOrManager, financeCtrl.TopDishes)
+						financeGroup.GET("/payment-methods", moneyCharts, financeCtrl.PaymentMethods)
+						financeGroup.GET("/staff", moneyCharts, financeCtrl.StaffPerformance)
+						financeGroup.GET("/summary.csv", financeOrManager, financeCtrl.ExportCSV)
 					}
 				}
 
